@@ -1,0 +1,106 @@
+:root {
+  --page: #fbfaf7; --panel: #ffffff; --ink: #1d1f22; --quiet: #5b6068; --line: #d9d6ce;
+  --link: #1a4f9c; --code: #f1efe9; --right: #1c6b3a; --wrong: #a12d22;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --page: #17191c; --panel: #1f2226; --ink: #e8e6e1; --quiet: #a4a9b1; --line: #3a3f46;
+  --link: #8db8f5; --code: #2a2e33; --right: #7fd19b; --wrong: #f29a8e;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page: #17191c; --panel: #1f2226; --ink: #e8e6e1; --quiet: #a4a9b1; --line: #3a3f46;
+    --link: #8db8f5; --code: #2a2e33; --right: #7fd19b; --wrong: #f29a8e;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1.0625rem/1.6 Charter, "Bitstream Charter", Cambria, Georgia, serif; }
+a { color: var(--link); }
+:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+.skip { position: absolute; left: -99rem; }
+.skip:focus { left: 1rem; top: 1rem; background: var(--panel); padding: .5rem; z-index: 1; }
+.bar { display: flex; gap: 1rem; align-items: baseline; padding: .75rem 1.25rem; border-bottom: 1px solid var(--line); }
+.bar strong { flex: 1; }
+.bar label, nav, button, select, input, .facts, .label, .result, .score { font-family: system-ui, sans-serif; font-size: .9375rem; }
+#theme { display: none; }
+.scripted #theme { display: inline-block; }
+html:not(.scripted) .needs-script { display: none; }
+.layout { display: grid; grid-template-columns: 18rem minmax(0, 1fr); max-width: 72rem; margin: 0 auto; }
+nav { padding: 1.25rem; border-right: 1px solid var(--line); line-height: 1.4; }
+nav ol { list-style: none; margin: 0; padding: 0; }
+nav > ol > li { margin-bottom: 1rem; }
+nav li li a { display: block; padding: .3rem .5rem; border-radius: .25rem; text-decoration: none; }
+nav a[aria-current] { background: var(--code); font-weight: 600; }
+nav .label { display: block; margin-bottom: .25rem; }
+main { padding: 1.5rem clamp(1rem, 4vw, 3rem) 4rem; min-width: 0; }
+main > section { max-width: 44rem; }
+h1, h2, h3, h4 { line-height: 1.25; margin: 1.8em 0 .6em; }
+h1 { font-size: 1.9rem; margin-top: .5rem; }
+h2 { font-size: 1.4rem; }
+h3 { font-size: 1.15rem; }
+.label { color: var(--quiet); font-weight: 600; }
+.facts { color: var(--quiet); }
+.facts dt { font-weight: 600; float: left; clear: left; margin-right: .5rem; }
+.facts dd { margin: 0 0 .3rem; }
+.activity { border-top: 1px solid var(--line); margin-top: 2.5rem; }
+img, video { max-width: 100%; height: auto; }
+figure { margin: 1rem 0; }
+.caption, .unavailable { color: var(--quiet); font-size: .9375rem; }
+video + .caption, audio + .caption { display: block; }
+pre, code, kbd, samp { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .9em; background: var(--code); }
+pre { padding: .8rem 1rem; overflow-x: auto; }
+pre code { padding: 0; }
+code { padding: .1em .25em; }
+blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--line); }
+table { border-collapse: collapse; }
+.scroll { overflow-x: auto; margin: 1rem 0; }
+th, td { border: 1px solid var(--line); padding: .4rem .7rem; text-align: left; vertical-align: top; }
+.math { overflow-wrap: anywhere; }
+.math.display { display: block; overflow-x: auto; overflow-y: hidden; text-align: center; padding: .3rem 0; }
+.question { background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; padding: 1rem 1.2rem; margin: 1.5rem 0; }
+.question.right { border-color: var(--right); }
+.question.wrong { border-color: var(--wrong); }
+.question > :first-child, .question .prompt > :first-child, .option p { margin-top: 0; }
+.option p, .pair p, .ordering p, .choices p { margin: 0; }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+legend { padding: 0; }
+.option { display: flex; gap: .7rem; padding: .45rem 0; align-items: flex-start; min-height: 2.75rem; }
+.option input { width: 1.25rem; height: 1.25rem; margin: .2rem 0 0; flex: none; }
+.pair { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; padding: .4rem 0; }
+.pair > :first-child { flex: 1 1 14rem; }
+.choices { list-style: upper-alpha; }
+.ordering { padding-left: 1.5rem; }
+.ordering li { padding: .4rem 0; }
+.ordering .row { display: flex; gap: .7rem; align-items: center; }
+.ordering .row > :first-child { flex: 1; }
+.response { width: 100%; max-width: 30rem; }
+textarea.response { max-width: none; resize: vertical; }
+button, select, input:not([type="radio"], [type="checkbox"]), textarea { font-size: 1rem; min-height: 2.75rem; padding: .45rem .8rem; border: 1px solid var(--quiet); border-radius: .3rem; background: var(--panel); color: var(--ink); }
+textarea { font-family: inherit; line-height: 1.5; }
+button { cursor: pointer; }
+.check, .submit { background: var(--link); border-color: var(--link); color: var(--page); font-weight: 600; }
+.actions { display: flex; flex-wrap: wrap; gap: .7rem 1rem; align-items: center; margin-top: .9rem; }
+.right .result { color: var(--right); font-weight: 600; }
+.wrong .result { color: var(--wrong); font-weight: 600; }
+[data-feedback] { border-left: 3px solid var(--line); padding-left: .8rem; margin: .4rem 0; }
+[data-feedback] p { margin: .2rem 0; }
+details { margin-top: .8rem; }
+summary { cursor: pointer; font-family: system-ui, sans-serif; font-size: .9375rem; padding: .4rem 0; }
+.turn { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1rem; }
+@media (max-width: 48rem) {
+  .layout { display: block; }
+  nav { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+@media print {
+  :root, :root[data-theme="dark"] { --page: #fff; --panel: #fff; --ink: #000; --quiet: #444; --line: #999; --link: #000; --code: #f4f4f4; --right: #000; --wrong: #000; color-scheme: light; }
+  body { font-size: 11pt; }
+  nav, .bar label, .actions, .turn, .skip { display: none; }
+  .layout, .scroll { display: block; max-width: none; overflow: visible; }
+  main { padding: 0; }
+  main > section { max-width: none; }
+  main > section + section { break-before: page; }
+  .question, pre, img, tr { break-inside: avoid; }
+}

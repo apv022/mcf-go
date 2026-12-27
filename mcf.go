@@ -39,6 +39,7 @@ type Limits struct {
 	TotalBytes       int64 // expanded size of all archive entries
 	CompressionRatio int64 // expanded to compressed size of one entry
 	SourceBytes      int64 // size of one YAML or .mcf file
+	RichTextBytes    int   // size of one Markdown value or activity body
 	YAMLDepth        int   // nesting of one YAML document
 	YAMLNodes        int   // values in one YAML document
 	Diagnostics      int   // diagnostics kept per package
@@ -53,6 +54,7 @@ func DefaultLimits() Limits {
 		TotalBytes:       512 << 20,
 		CompressionRatio: 200,
 		SourceBytes:      8 << 20,
+		RichTextBytes:    1 << 20,
 		YAMLDepth:        64,
 		YAMLNodes:        500_000,
 		Diagnostics:      1000,
@@ -66,6 +68,7 @@ func (l Limits) withDefaults() Limits {
 	setDefault(&l.TotalBytes, d.TotalBytes)
 	setDefault(&l.CompressionRatio, d.CompressionRatio)
 	setDefault(&l.SourceBytes, d.SourceBytes)
+	setDefault(&l.RichTextBytes, d.RichTextBytes)
 	setDefault(&l.YAMLDepth, d.YAMLDepth)
 	setDefault(&l.YAMLNodes, d.YAMLNodes)
 	setDefault(&l.Diagnostics, d.Diagnostics)

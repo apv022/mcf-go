@@ -1,0 +1,663 @@
+package mcf
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
+)
+
+// Evaluation is the outcome of one response to one question.
+type Evaluation struct {
+	Mode string `json:"mode"` // automatic, manual, completion or ungraded
+
+	// Complete reports whether the response is a full, well-formed answer: every
+	// premise matched, every item ordered, every completion condition met.
+	Complete bool `json:"complete"`
+
+	// Correct is nil when correctness does not apply or nothing was answered.
+	Correct *bool `json:"correct"`
+
+	// Earned is nil when the points depend on a person or the question is
+	// ungraded. A completion question earns all its points when complete.
+	Earned    *float64 `json:"earned"`
+	Available float64  `json:"available"`
+
+	// Feedback holds the authored feedback of what the learner selected.
+	Feedback []Feedback `json:"feedback"`
+
+	// Counts for essay and open_response, by the algorithm of MCF 1.1 section
+	// 14.7. Keywords is the number of distinct listed keywords that occur.
+	Words     int `json:"words,omitempty"`
+	Sentences int `json:"sentences,omitempty"`
+	Keywords  int `json:"keywords,omitempty"`
+}
+
+// Feedback is the feedback of one selected option or item, as rich content.
+type Feedback struct {
+	Kind string `json:"kind"` // option, premise, response or item
+	ID   string `json:"id"`
+	Text string `json:"text"`
+}
+
+// Evaluate judges a response. The JSON shape depends on the question type:
+//
+//	multiple_choice   "option-id"
+//	multiple_select   ["option-id", ...]
+//	true_false        true, or "true"
+//	numeric           12.5, "12.5", "12.5 m/s", or {"value": 12.5, "unit": "m/s"}
+//	short_answer      "text"
+//	essay             "text"
+//	open_response     "text"
+//	matching          {"premise-id": "response-id", ...}
+//	ordering          ["item-id", ...]
+//
+// A nil, null or empty response is unanswered, not an error. The error reports
+// a response of the wrong shape or one that names an unknown option or item.
+func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
+	result := Evaluation{Mode: q.mode(), Available: q.Points, Feedback: []Feedback{}}
+	earned := 0.0
+	if result.Mode == EvaluationAutomatic {
+		result.Earned = &earned
+	}
+	bad := func(want string) (Evaluation, error) {
+		return Evaluation{}, fmt.Errorf("question %s: the response must be %s", q.ID, want)
+	}
+	unknown := func(id string) (Evaluation, error) {
+		return Evaluation{}, fmt.Errorf("question %s: the response names %q, which does not exist", q.ID, clip(id))
+	}
+	response = bytes.TrimSpace(response)
+	if len(response) == 0 || string(response) == "null" || string(response) == `""` {
+		response = nil
+	}
+	// settle records an automatic outcome.
+	settle := func(correct bool, points float64) {
+		result.Correct = &correct
+		earned = points
+	}
+	all := func(correct bool) {
+		if correct {
+			settle(true, q.Points)
+		} else {
+			settle(false, 0)
+		}
+	}
+
+	switch q.Type {
+	case "essay", "open_response":
+		var text string
+		if response != nil && json.Unmarshal(response, &text) != nil {
+			return bad("a string")
+		}
+		result.countText(q, text)
+		if result.Mode == EvaluationCompletion {
+			if result.Complete {
+				earned = q.Points
+			}
+			result.Earned = &earned
+		}
+
+	case "multiple_choice":
+		if response == nil {
+			break
+		}
+		var id string
+		if json.Unmarshal(response, &id) != nil {
+			return bad("an option ID")
+		}
+		at := slices.IndexFunc(q.Options, func(o Option) bool { return o.ID == id })
+		if at < 0 {
+			return unknown(id)
+		}
+		option := q.Options[at]
+		result.Complete = true
+		result.addFeedback("option", option.ID, option.Feedback)
+		if option.Weight != nil {
+			settle(id == q.Answer, *option.Weight*q.Points)
+		} else {
+			all(id == q.Answer)
+		}
+
+	case "multiple_select":
+		ids, err := idList(response)
+		if err != nil {
+			return bad("a list of different option IDs")
+		}
+		if len(ids) == 0 {
+			break
+		}
+		result.Complete = true
+		answer := stringList(q.Answer)
+		for _, id := range ids {
+			if !slices.ContainsFunc(q.Options, func(o Option) bool { return o.ID == id }) {
+				return unknown(id)
+			}
+		}
+		right, wrong := 0, 0
+		for _, option := range q.Options {
+			if !slices.Contains(ids, option.ID) {
+				continue
+			}
+			result.addFeedback("option", option.ID, option.Feedback)
+			if slices.Contains(answer, option.ID) {
+				right++
+			} else {
+				wrong++
+			}
+		}
+		exact := wrong == 0 && right == len(answer)
+		if q.Scoring != "partial" || exact {
+			all(exact)
+			break
+		}
+		fraction := float64(right) / float64(len(answer))
+		if others := len(q.Options) - len(answer); others > 0 {
+			fraction -= float64(wrong) / float64(others)
+		}
+		settle(false, max(0, fraction)*q.Points)
+
+	case "true_false":
+		if response == nil {
+			break
+		}
+		var value bool
+		switch string(response) {
+		case "true", `"true"`:
+			value = true
+		case "false", `"false"`:
+		default:
+			return bad("true or false")
+		}
+		result.Complete = true
+		all(value == q.Answer)
+
+	case "numeric":
+		if response == nil {
+			break
+		}
+		value, unit, ok := numericResponse(response)
+		if !ok {
+			var text string
+			if json.Unmarshal(response, &text) == nil {
+				break // the learner typed something that is not a number
+			}
+			return bad("a number, optionally with a unit")
+		}
+		result.Complete = true
+		all((unit == "" || unit == strings.TrimSpace(q.Unit)) && q.withinTolerance(value))
+
+	case "short_answer":
+		var text string
+		if response != nil && json.Unmarshal(response, &text) != nil {
+			return bad("a string")
+		}
+		if strings.TrimSpace(text) == "" {
+			break
+		}
+		result.Complete = true
+		accepted := q.Answers
+		if answer, ok := q.Answer.(string); ok {
+			accepted = append(slices.Clone(accepted), answer)
+		}
+		given := q.normalize(text)
+		all(slices.ContainsFunc(accepted, func(s string) bool { return q.normalize(s) == given }))
+
+	case "matching":
+		matches := map[string]string{}
+		if response != nil && json.Unmarshal(response, &matches) != nil {
+			return bad("an object from premise IDs to response IDs")
+		}
+		answer := stringMap(q.Answer)
+		reused, used := false, map[string]bool{}
+		for _, premise := range sortedKeys(matches) {
+			chosen := matches[premise]
+			if _, ok := answer[premise]; !ok {
+				return unknown(premise)
+			}
+			if chosen == "" { // an untouched selector
+				delete(matches, premise)
+				continue
+			}
+			if !slices.ContainsFunc(q.Responses, func(i Item) bool { return i.ID == chosen }) {
+				return unknown(chosen)
+			}
+			reused = reused || used[chosen]
+			used[chosen] = true
+		}
+		if len(matches) == 0 {
+			break
+		}
+		if reused && (q.ReuseResponses == nil || !*q.ReuseResponses) {
+			settle(false, 0) // not a permitted answer, so nothing is awarded
+			break
+		}
+		result.Complete = len(matches) == len(answer)
+		right := 0
+		for _, item := range q.Premises {
+			if chosen, ok := matches[item.ID]; ok {
+				result.addFeedback("premise", item.ID, item.Feedback)
+				if chosen == answer[item.ID] {
+					right++
+				}
+			}
+		}
+		for _, item := range q.Responses {
+			if used[item.ID] {
+				result.addFeedback("response", item.ID, item.Feedback)
+			}
+		}
+		q.settleParts(right, len(answer), all, settle)
+
+	case "ordering":
+		ids, err := idList(response)
+		if err != nil {
+			return bad("a list of different item IDs")
+		}
+		if len(ids) == 0 {
+			break
+		}
+		for _, id := range ids {
+			at := slices.IndexFunc(q.Items, func(i Item) bool { return i.ID == id })
+			if at < 0 {
+				return unknown(id)
+			}
+			result.addFeedback("item", id, q.Items[at].Feedback)
+		}
+		answer := stringList(q.Answer)
+		result.Complete = len(ids) == len(answer)
+		right := 0
+		for i, id := range ids {
+			if i < len(answer) && answer[i] == id {
+				right++
+			}
+		}
+		q.settleParts(right, len(answer), all, settle)
+
+	default:
+		return Evaluation{}, fmt.Errorf("question %s: type %q is not supported", q.ID, q.Type)
+	}
+	return result, nil
+}
+
+// settleParts scores matching and ordering, whose partial credit is the share
+// of parts that are right.
+func (q *Question) settleParts(right, total int, all func(bool), settle func(bool, float64)) {
+	if q.Scoring == "partial" && right < total {
+		settle(false, float64(right)/float64(total)*q.Points)
+		return
+	}
+	all(right == total)
+}
+
+func (e *Evaluation) addFeedback(kind, id, text string) {
+	if text != "" {
+		e.Feedback = append(e.Feedback, Feedback{kind, id, text})
+	}
+}
+
+func idList(response json.RawMessage) ([]string, error) {
+	if response == nil {
+		return nil, nil
+	}
+	var ids []string
+	if err := json.Unmarshal(response, &ids); err != nil {
+		return nil, err
+	}
+	seen := map[string]bool{}
+	for _, id := range ids {
+		if seen[id] {
+			return nil, fmt.Errorf("%q is repeated", id)
+		}
+		seen[id] = true
+	}
+	return ids, nil
+}
+
+func stringList(value any) []string {
+	switch value := value.(type) {
+	case []string:
+		return value
+	case []any:
+		list := make([]string, 0, len(value))
+		for _, item := range value {
+			if s, ok := item.(string); ok {
+				list = append(list, s)
+			}
+		}
+		return list
+	}
+	return nil
+}
+
+func stringMap(value any) map[string]string {
+	switch value := value.(type) {
+	case map[string]string:
+		return value
+	case map[string]any:
+		out := make(map[string]string, len(value))
+		for name, item := range value {
+			if s, ok := item.(string); ok {
+				out[name] = s
+			}
+		}
+		return out
+	}
+	return nil
+}
+
+var numberPrefix = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?`)
+
+func numericResponse(response json.RawMessage) (value float64, unit string, ok bool) {
+	if json.Unmarshal(response, &value) == nil {
+		return value, "", true
+	}
+	var text string
+	if json.Unmarshal(response, &text) == nil {
+		text = strings.TrimSpace(text)
+		number := numberPrefix.FindString(text)
+		value, err := strconv.ParseFloat(number, 64)
+		return value, strings.TrimSpace(text[len(number):]), err == nil
+	}
+	var pair struct {
+		Value json.RawMessage `json:"value"`
+		Unit  string          `json:"unit"`
+	}
+	if json.Unmarshal(response, &pair) != nil || len(pair.Value) == 0 || pair.Value[0] == '{' {
+		return 0, "", false
+	}
+	value, unit, ok = numericResponse(pair.Value)
+	if pair.Unit = strings.TrimSpace(pair.Unit); pair.Unit != "" {
+		if unit != "" && unit != pair.Unit {
+			return 0, "", false
+		}
+		unit = pair.Unit
+	}
+	return value, unit, ok
+}
+
+// withinTolerance applies MCF 1.1 section 14.4. The arithmetic is exact on the
+// decimal values as written, so 0.4 is within 0.1 of 0.3 even though the nearest
+// binary fractions are not.
+func (q *Question) withinTolerance(value float64) bool {
+	answer, ok := q.Answer.(float64)
+	if !ok {
+		return false
+	}
+	difference := new(big.Rat).Sub(decimal(value), decimal(answer))
+	difference.Abs(difference)
+	absolute, relative := 0.0, 0.0
+	switch tolerance := q.Tolerance.(type) {
+	case float64:
+		absolute = tolerance
+	case map[string]any:
+		absolute, _ = tolerance["absolute"].(float64)
+		relative, _ = tolerance["relative"].(float64)
+	}
+	if difference.Cmp(decimal(absolute)) <= 0 {
+		return true
+	}
+	allowed := new(big.Rat).Mul(decimal(relative), decimal(answer))
+	return difference.Cmp(allowed.Abs(allowed)) <= 0
+}
+
+func decimal(value float64) *big.Rat {
+	r, ok := new(big.Rat).SetString(strconv.FormatFloat(value, 'g', -1, 64))
+	if !ok { // infinite or NaN, which decoded JSON and YAML never hold
+		return new(big.Rat)
+	}
+	return r
+}
+
+// normalize applies the short_answer comparison settings (MCF 1.1 section
+// 14.5). MCF 1.0's fixed rule equals the defaults.
+func (q *Question) normalize(s string) string {
+	settings := Normalization{}
+	if q.Normalization != nil {
+		settings = *q.Normalization
+	}
+	form := map[string]norm.Form{"": norm.NFC, "NFC": norm.NFC, "NFD": norm.NFD, "NFKC": norm.NFKC, "NFKD": norm.NFKD}
+	apply := func(s string) string {
+		if f, ok := form[settings.Unicode]; ok {
+			return f.String(s)
+		}
+		return s
+	}
+	s = apply(s)
+	if settings.Trim == nil || *settings.Trim {
+		s = strings.TrimSpace(s)
+	}
+	if settings.CollapseWhitespace != nil && *settings.CollapseWhitespace {
+		s = whitespace.ReplaceAllString(s, " ")
+	}
+	if settings.CaseSensitive == nil || !*settings.CaseSensitive {
+		s = apply(cases.Fold().String(s))
+	}
+	return s
+}
+
+var whitespace = regexp.MustCompile(`[\s\p{Z}\x{85}]+`)
+
+// markdownSyntax lists the characters replaced by spaces before counting. The
+// full stop and exclamation mark stay because they end sentences.
+const markdownSyntax = "\\`*_{}[]()#+-<>|~"
+
+// countText fills the counts and decides completion for written responses.
+func (e *Evaluation) countText(q *Question, text string) {
+	text = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(markdownSyntax, r) {
+			return ' '
+		}
+		return r
+	}, norm.NFC.String(text))
+	words := splitWords(text)
+	e.Words = len(words)
+	for {
+		i := strings.IndexAny(text, ".!?")
+		if i < 0 {
+			break
+		}
+		if len(splitWords(text[:i])) > 0 {
+			e.Sentences++
+		}
+		text = text[i+1:]
+	}
+	seen := map[string]bool{}
+	for _, keyword := range q.Keywords {
+		phrase := splitWords(norm.NFC.String(keyword))
+		name := strings.Join(phrase, " ")
+		if len(phrase) > 0 && !seen[name] && containsPhrase(words, phrase) {
+			e.Keywords++
+		}
+		seen[name] = true
+	}
+	needed := q.MinimumKeywords
+	if needed == 0 {
+		needed = len(q.Keywords)
+	}
+	e.Complete = len(words) > 0 && e.Words >= q.MinimumWords && e.Sentences >= q.MinimumSentences && e.Keywords >= needed
+}
+
+// splitWords returns the case-folded words of s.
+func splitWords(s string) []string {
+	return strings.FieldsFunc(cases.Fold().String(s), func(r rune) bool { return unicode.IsSpace(r) || unicode.IsPunct(r) })
+}
+
+func containsPhrase(words, phrase []string) bool {
+	for i := 0; i+len(phrase) <= len(words); i++ {
+		if slices.Equal(words[i:i+len(phrase)], phrase) {
+			return true
+		}
+	}
+	return false
+}
+
+// Key identifies a question inside its activity: its ID, or "bank:id" for a
+// question that came from a question bank.
+func (q *Question) Key() string {
+	if q.SourceReference != nil {
+		return q.SourceReference.Bank + ":" + q.SourceReference.Question
+	}
+	return q.ID
+}
+
+// Score is the result of a whole activity.
+type Score struct {
+	Earned    float64 `json:"earned"`
+	Available float64 `json:"available"`
+
+	// Score is Earned/Available, or nil when the activity has no numeric score:
+	// it is ungraded or no points are available.
+	Score *float64 `json:"score"`
+
+	// Provisional means a person still has to evaluate at least one question.
+	// Those questions count as zero in Earned, so Score is a lower bound.
+	Provisional bool `json:"provisional"`
+
+	// Passed compares a final score with the authored passing score. It is nil
+	// when there is no passing score or the score is not final.
+	Passed *bool `json:"passed"`
+
+	Questions map[string]Evaluation `json:"questions"` // by Question.Key
+}
+
+// ScoreActivity evaluates the responses to an activity's questions and adds
+// them up (MCF 1.1 section 15). Responses are looked up by Question.Key and
+// then by ID. Manual holds the points a person gave, by the same names.
+//
+// Every question of the activity counts. When a reader delivered only a pool of
+// them, pass a copy of the activity that holds just those questions.
+func ScoreActivity(a *Activity, responses map[string]json.RawMessage, manual map[string]float64) (Score, error) {
+	score := Score{Questions: map[string]Evaluation{}}
+	for i := range a.Questions {
+		q := &a.Questions[i]
+		response, ok := responses[q.Key()]
+		if !ok {
+			response = responses[q.ID]
+		}
+		result, err := Evaluate(q, response)
+		if err != nil {
+			return Score{}, err
+		}
+		if result.Mode == EvaluationManual {
+			points, ok := manual[q.Key()]
+			if !ok {
+				points, ok = manual[q.ID]
+			}
+			if ok {
+				if points < 0 || points > q.Points {
+					return Score{}, fmt.Errorf("question %s: %v points were given, but it has %v", q.ID, points, q.Points)
+				}
+				result.Earned = &points
+			} else if q.Points > 0 {
+				score.Provisional = true
+			}
+		}
+		score.Questions[q.Key()] = result
+		if result.Mode == EvaluationUngraded {
+			continue
+		}
+		score.Available += q.Points
+		if result.Earned != nil {
+			score.Earned += *result.Earned
+		}
+	}
+	if a.EffectiveEvaluation() == EvaluationUngraded || score.Available == 0 {
+		return score, nil
+	}
+	value := score.Earned / score.Available
+	score.Score = &value
+	if a.PassingScore != nil && !score.Provisional {
+		passed := value >= *a.PassingScore
+		score.Passed = &passed
+	}
+	return score, nil
+}
+
+// RubricScore adds up the points of the selected levels, given as criterion ID
+// to level ID, and returns them with the highest possible total.
+func RubricScore(r *Rubric, selected map[string]string) (earned, available float64, err error) {
+	used := 0
+	for _, criterion := range r.Criteria {
+		best := 0.0
+		found := false
+		for _, level := range criterion.Levels {
+			best = max(best, level.Points)
+			if id, ok := selected[criterion.ID]; ok && id == level.ID {
+				earned += level.Points
+				found = true
+			}
+		}
+		available += best
+		if found {
+			used++
+		}
+	}
+	if used != len(selected) {
+		return 0, 0, fmt.Errorf("rubric %s: the selection names a criterion or level that does not exist", r.ID)
+	}
+	return earned, available, nil
+}
+
+// LessonState is what a learner has done in one lesson, by activity and
+// question ID. The format does not define how a reader records it.
+type LessonState struct {
+	Activities map[string]TargetState `json:"activities"`
+	Questions  map[string]TargetState `json:"questions"`
+}
+
+// TargetState is what a learner has done with one activity or question.
+type TargetState struct {
+	Viewed         bool     `json:"viewed,omitempty"`
+	Attempted      bool     `json:"attempted,omitempty"`
+	Answered       bool     `json:"answered,omitempty"`
+	Submitted      bool     `json:"submitted,omitempty"`
+	Passed         bool     `json:"passed,omitempty"`
+	MarkedComplete bool     `json:"manually_marked_complete,omitempty"`
+	Score          *float64 `json:"score,omitempty"` // 0 through 1
+}
+
+// EvaluateCompletion reports whether a lesson's completion rule is satisfied
+// (MCF 1.1 section 17). A nil rule is never satisfied: without one, completion
+// is up to the reader.
+func EvaluateCompletion(rule *Completion, state LessonState) bool {
+	if rule == nil {
+		return false
+	}
+	satisfied := func(c Completion) bool { return EvaluateCompletion(&c, state) }
+	switch {
+	case len(rule.All) > 0:
+		return !slices.ContainsFunc(rule.All, func(c Completion) bool { return !satisfied(c) })
+	case len(rule.Any) > 0:
+		return slices.ContainsFunc(rule.Any, satisfied)
+	}
+	target := state.Activities[rule.Activity]
+	if rule.Question != "" {
+		target = state.Questions[rule.Question]
+	}
+	switch rule.Requirement {
+	case "viewed":
+		return target.Viewed
+	case "attempted":
+		return target.Attempted
+	case "answered":
+		return target.Answered
+	case "submitted":
+		return target.Submitted
+	case "passed":
+		if rule.MinimumScore != nil {
+			return target.Score != nil && *target.Score >= *rule.MinimumScore
+		}
+		return target.Passed
+	case "manually_marked_complete":
+		return target.MarkedComplete
+	}
+	return false
+}

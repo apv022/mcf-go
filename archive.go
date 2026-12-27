@@ -41,7 +41,7 @@ const (
 	zip64LocatorSize    = 20
 	zipMaxDirectorySize = 16 << 20
 
-	zipMaxNameLength    = 1024
+	zipMaxNameLength = 1024
 
 	zipStored   = 0
 	zipDeflated = 8
@@ -138,7 +138,6 @@ func readDirectory(r io.ReaderAt, size int64, limits Limits) (directory, []archi
 	report := func(p *archiveProblem) { problems = append(problems, *p) }
 	names := map[string]bool{}
 	folded := map[string]string{}
-	fold := cases.Fold()
 	var total int64
 	for range count {
 		entry, rest, special, err := readCentralHeader(data)
@@ -161,7 +160,7 @@ func readDirectory(r io.ReaderAt, size int64, limits Limits) (directory, []archi
 		if code := pathProblem(plain); code != "" {
 			report(&archiveProblem{code, fmt.Sprintf("unsafe entry name %q", clip(name))})
 		}
-		canonical := fold.String(norm.NFC.String(plain))
+		canonical := foldName(plain)
 		switch other, exists := folded[canonical]; {
 		case names[plain]:
 			report(archiveInvalid("entry %q occurs more than once", clip(name)))
@@ -201,6 +200,12 @@ func readDirectory(r io.ReaderAt, size int64, limits Limits) (directory, []archi
 		report(archiveInvalid("the archive directory holds more than its declared %d entries", count))
 	}
 	return result, problems, nil
+}
+
+// foldName maps names that a case-insensitive or normalizing file system would
+// treat as one to the same string.
+func foldName(name string) string {
+	return norm.NFC.String(cases.Fold().String(norm.NFC.String(name)))
 }
 
 func readAt(r io.ReaderAt, data []byte, offset int64) error {

@@ -2,6 +2,7 @@ package mcf
 
 import (
 	"errors"
+	"fmt"
 	"html"
 	"net/url"
 	"path"
@@ -197,11 +198,43 @@ type reference struct {
 	media  bool // an image, audio or video rather than a link
 }
 
-func references(source string) []reference {
-	if !strings.Contains(source, "[") && !strings.Contains(source, "<") {
+// maxDelimiters bounds the bracket and emphasis characters in one run of lines
+// without a blank line. Markdown parsing takes time quadratic in their number.
+const maxDelimiters = 5000
+
+// tooComplex says why rich text is refused before parsing, or returns "". The
+// text has its math removed, so TeX does not count.
+func tooComplex(text string, limit int) string {
+	if len(text) > limit {
+		return fmt.Sprintf("the text is longer than %d bytes", limit)
+	}
+	count, blank := 0, true
+	for i := 0; i < len(text); i++ {
+		switch text[i] {
+		case '[', ']', '*', '_', '~':
+			if count++; count > maxDelimiters {
+				return fmt.Sprintf("one paragraph has more than %d Markdown delimiters", maxDelimiters)
+			}
+			blank = false
+		case '\n':
+			if blank {
+				count = 0
+			}
+			blank = true
+		case ' ', '\t':
+		default:
+			blank = false
+		}
+	}
+	return ""
+}
+
+// references lists the link and media targets in text returned by protectMath.
+func references(protected string) []reference {
+	if !strings.Contains(protected, "[") {
 		return nil
 	}
-	data := []byte(protectMath(source).text)
+	data := []byte(protected)
 	var found []reference
 	document := markdown.Parser().Parse(text.NewReader(data))
 	_ = ast.Walk(document, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -284,7 +317,16 @@ func (p *parser) richText(n *node, file, object string) {
 // value. With column 0, line is the first line of the text and the target is
 // searched for to give a more exact one.
 func (p *parser) richReferences(source, file, object string, line, column int) {
-	for _, r := range references(source) {
+	if err := p.ctx.Err(); err != nil {
+		p.fail(err)
+		return
+	}
+	protected := protectMath(source).text
+	if problem := tooComplex(protected, p.limits.RichTextBytes); problem != "" {
+		p.reportAt("MCF_SECURITY_POLICY_REJECTED", file, line, column, object, "%s", problem)
+		return
+	}
+	for _, r := range references(protected) {
 		code, problem := p.checkReference(r, file)
 		if code == "" {
 			continue

@@ -639,20 +639,29 @@ func (p *parser) checkCompletion(n *node, scope *lessonScope, object string, dep
 	}
 }
 
-func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
+// activityHeader checks the fields of an activity header and returns its ID.
+func (p *parser) activityHeader(header *node, file string) string {
 	const invalid = "MCF_ACTIVITY_HEADER_INVALID"
+	id := header.get("id").text()
+	if kind := header.get("type"); kind.text() != "" && !slices.Contains(p.edition.activityTypes, kind.str) {
+		p.report("MCF_ACTIVITY_TYPE_UNSUPPORTED", file, kind, id, "activity type %q is not supported", clip(kind.str))
+		return id
+	}
+	p.validate(p.edition.schema("activity"), header, invalid, file, id)
+	if low, high := header.get("submission").get("minimum_files"), header.get("submission").get("maximum_files"); low != nil && high != nil && low.num > high.num {
+		p.report(invalid, file, low, id, "minimum_files is greater than maximum_files")
+	}
+	return id
+}
+
+func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 	file := scope.file
-	header := p.yaml(lexed.header, lexed.headerLine, invalid, file)
+	header := p.yaml(lexed.header, lexed.headerLine, "MCF_ACTIVITY_HEADER_INVALID", file)
 	if header == nil {
 		scope.stopped = true
 		return nil
 	}
-	id := header.get("id").text()
-	if kind := header.get("type"); kind.text() != "" && !slices.Contains(p.edition.activityTypes, kind.str) {
-		p.report("MCF_ACTIVITY_TYPE_UNSUPPORTED", file, kind, id, "activity type %q is not supported", clip(kind.str))
-	} else {
-		p.validate(p.edition.schema("activity"), header, invalid, file, id)
-	}
+	id := p.activityHeader(header, file)
 	if id != "" {
 		if scope.activities[id] {
 			p.report("MCF_ID_DUPLICATE", file, header.get("id"), id, "activity ID %q is already used in this lesson", clip(id))
@@ -669,9 +678,6 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 	}
 	p.decode(header, activity, file)
 	p.checkRubricReference(header.get("rubric"), scope, id)
-	if low, high := header.get("submission").get("minimum_files"), header.get("submission").get("maximum_files"); low != nil && high != nil && low.num > high.num {
-		p.report(invalid, file, low, id, "minimum_files is greater than maximum_files")
-	}
 
 	var content []string
 	count := 0
@@ -692,7 +698,7 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 				continue
 			}
 			activity.Questions = append(activity.Questions, *q)
-			content = append(content, p.placeholder(`<div data-mcf-question="`+q.ID+`"></div>`)...)
+			content = append(content, p.placeholder(questionPlaceholder(q))...)
 		case "mcf-question-ref":
 			count++
 			n := p.yaml(b.text, b.line, "MCF_QUESTION_YAML_INVALID", file)
@@ -708,7 +714,7 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 			p.decode(n, &reference, file)
 			scope.references[reference.Question] = true
 			activity.QuestionReferences = append(activity.QuestionReferences, reference)
-			content = append(content, p.placeholder(`<div data-mcf-question-ref="`+reference.Bank+":"+reference.Question+`"></div>`)...)
+			content = append(content, p.placeholder(referencePlaceholder(reference))...)
 		}
 	}
 	activity.Content = strings.Join(content, "\n")

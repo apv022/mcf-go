@@ -1,0 +1,151 @@
+{{define "page"}}<!doctype html>
+<html lang="{{.Package.Language}}" dir="{{.Dir}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{.Policy}}">
+<meta name="referrer" content="no-referrer">
+<meta name="generator" content="mcf-go">
+<title>{{.Title}}</title>
+{{if .Single -}}
+{{if .Math}}<style>{{.KatexCSS}}</style>
+{{end}}<style>{{.ReaderCSS}}</style>
+{{- else -}}
+{{if .Math}}<link rel="stylesheet" href="reader/katex/katex.min.css">
+{{end}}<link rel="stylesheet" href="reader/reader.css">
+{{- end}}
+</head>
+<body data-package="{{.Package.ID}}@{{.Package.Version}}" data-form="{{if .Single}}single{{else}}site{{end}}">
+<a class="skip" href="#content">Skip to the content</a>
+<header class="bar"><strong>{{.Package.Title}}</strong>
+<label>Theme <select id="theme"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
+<div class="layout">
+<nav aria-label="Contents">
+<ol>
+<li><ol><li><a href="{{.Home}}"{{if eq .Current "overview"}} aria-current="page"{{end}}>Overview</a></li></ol></li>
+{{range .Contents}}<li>{{if .Title}}<span class="label">{{.Title}}</span>{{end}}
+<ol>{{range .Lessons}}<li><a href="{{.Href}}"{{if eq $.Current .Anchor}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}</ol></li>
+{{end}}</ol>
+</nav>
+<main id="content">
+{{if .Overview}}{{template "overview" .}}{{end}}
+{{range .Lessons}}{{template "lesson" .}}{{end}}
+</main>
+</div>
+{{if .Single -}}
+{{if .Math}}<script>{{.KatexJS}}</script>
+{{end}}<script>{{.EvaluateJS}}</script>
+<script>{{.ReaderJS}}</script>
+{{- else -}}
+{{if .Math}}<script src="reader/katex/katex.min.js"></script>
+{{end}}<script src="reader/evaluate.js"></script>
+<script src="reader/reader.js"></script>
+{{- end}}
+</body>
+</html>
+{{end}}
+
+{{define "facts"}}<dl class="facts">
+{{with .Authors}}<dt>By</dt><dd>{{join .}}</dd>{{end}}
+{{with .License}}<dt>Licence</dt><dd>{{.}}</dd>{{end}}
+{{with .Level}}<dt>Level</dt><dd>{{level .}}</dd>{{end}}
+{{with .EstimatedDuration}}<dt>Time</dt><dd>{{duration .}}</dd>{{end}}
+{{with .Subjects}}<dt>Subjects</dt><dd>{{join .}}</dd>{{end}}
+{{with .Keywords}}<dt>Keywords</dt><dd>{{join .}}</dd>{{end}}
+</dl>
+{{with .Prerequisites}}<p class="label">Before you start</p>
+<ul>{{range .}}<li>{{.Statement}}</li>{{end}}</ul>{{end}}
+{{with .LearningOutcomes}}<p class="label">You will learn to</p>
+<ul>{{range .}}<li>{{.Statement}}{{with .Framework}} ({{.Name}}{{with .Identifier}}, {{.}}{{end}}){{end}}</li>{{end}}</ul>{{end}}
+{{end}}
+
+{{define "overview"}}<section id="overview" data-section>
+<h1>{{.Package.Title}}</h1>
+{{with .Cover}}<img src="{{.}}" alt="">{{end}}
+{{with .Package.Description}}<p>{{.}}</p>{{end}}
+{{template "facts" .Package.Metadata}}
+{{range .Contents}}{{if .Title}}<h2>{{.Title}}</h2>
+{{with .Description}}<p>{{.}}</p>{{end}}{{template "facts" .Metadata}}{{end}}
+<ol>{{range .Lessons}}<li><a href="{{.Href}}">{{.Title}}</a></li>{{end}}</ol>
+{{end}}
+{{with .Package.Relationships}}<h2>Related packages</h2>
+<ul>{{range .}}<li>{{relationship .Type}} {{if remote .Href}}<a href="{{.Href}}" rel="noopener noreferrer">{{.Package}}</a>{{else}}{{.Package}}{{end}}{{with .Version}} {{.}}{{end}}{{with .Language}} ({{.}}){{end}}</li>{{end}}</ul>{{end}}
+{{with .Credits}}<h2>Media and credits</h2>
+{{range .}}<div class="credit" id="asset-{{.Asset.ID}}"><h3>{{or .Asset.Title .Asset.ID}}</h3>
+{{with .Asset.Description}}<p>{{.}}</p>{{end}}
+<p class="facts">{{with .Asset.Creator}}By {{.}}. {{end}}{{with .Asset.License}}Licence: {{.}}. {{end}}{{if remote .Asset.AttributionURL}}<a href="{{.Asset.AttributionURL}}" rel="noopener noreferrer">Source</a>{{end}}</p>
+{{.Media}}
+{{with .Transcript}}<details><summary>Transcript</summary>{{.}}</details>{{end}}
+</div>{{end}}{{end}}
+</section>
+{{end}}
+
+{{define "lesson"}}<section id="{{.Anchor}}" data-section>
+<h1>{{.Lesson.Title}}</h1>
+{{with .Lesson.Description}}<p>{{.}}</p>{{end}}
+{{template "facts" .Lesson.Metadata}}
+{{with .Lesson.Completion}}<p class="label">To complete this lesson</p>
+{{template "completion" .}}{{end}}
+{{range .Activities}}<section class="activity" id="{{.Anchor}}" data-type="{{.Activity.Type}}"{{with .Activity.Randomize}} data-randomize="{{.}}"{{end}}{{with .Activity.QuestionPoolSize}} data-pool="{{.}}"{{end}}{{with .Activity.PassingScore}} data-passing="{{.}}"{{end}}>
+<p class="label">{{kind .Activity.Type}}</p>
+{{with .Activity.Title}}<h2>{{.}}</h2>{{end}}
+{{with .Activity.Description}}<p>{{.}}</p>{{end}}
+{{template "facts" .Activity.Metadata}}
+{{with .Activity.PassingScore}}<p class="facts">Passing score: {{percent .}}</p>{{end}}
+{{.Body}}
+{{with .Activity.Submission}}{{template "submission" .}}{{end}}
+{{with .Rubric}}{{.}}{{end}}
+{{if .Scored}}<div class="actions needs-script"><button type="button" class="submit">Submit answers</button><p class="score" role="status"></p></div>{{end}}
+</section>
+{{end}}
+{{if or .Previous .Next}}<p class="turn"><span>{{with .Previous}}<a rel="prev" href="{{.Href}}">Previous: {{.Title}}</a>{{end}}</span><span>{{with .Next}}<a rel="next" href="{{.Href}}">Next: {{.Title}}</a>{{end}}</span></p>{{end}}
+</section>
+{{end}}
+
+{{define "completion"}}{{if .All}}<p>All of these:</p><ul>{{range .All}}<li>{{template "completion" .}}</li>{{end}}</ul>
+{{- else if .Any}}<p>One of these:</p><ul>{{range .Any}}<li>{{template "completion" .}}</li>{{end}}</ul>
+{{- else}}{{if .Activity}}Activity <em>{{.Activity}}</em>{{else}}Question <em>{{.Question}}</em>{{end}}: {{requirement .Requirement}}{{with .MinimumScore}} with at least {{percent .}}{{end}}{{end}}{{end}}
+
+{{define "submission"}}<h3>What to hand in</h3>
+<dl class="facts"><dt>As</dt><dd>{{join .Modes}}</dd>
+{{with .MinimumFiles}}<dt>At least</dt><dd>{{.}} file(s)</dd>{{end}}
+{{with .MaximumFiles}}<dt>At most</dt><dd>{{.}} file(s)</dd>{{end}}
+{{with .AcceptedMediaTypes}}<dt>File types</dt><dd>{{join .}}</dd>{{end}}
+{{with .MaximumFileSize}}<dt>File size</dt><dd>up to {{.}} bytes</dd>{{end}}</dl>
+<p class="facts">This offline page cannot send work to anyone. Hand it in the way your course asks.</p>{{end}}
+
+{{define "rubric"}}<h3>{{.Title}}</h3>
+{{with .Description}}{{rich .}}{{end}}
+<div class="scroll"><table><thead><tr><th scope="col">Criterion</th><th scope="col">Levels</th></tr></thead><tbody>
+{{range .Criteria}}<tr><th scope="row">{{rich .Description}}</th><td>{{range .Levels}}<div>{{rich .Description}} <span class="facts">{{.Points}} points</span></div>{{end}}</td></tr>
+{{end}}</tbody></table></div>{{end}}
+
+{{define "question"}}<section class="question" id="{{.Anchor}}" aria-label="Question">
+<script type="application/json" class="definition">{{.Definition}}</script>
+{{if .Grouped}}<fieldset><legend class="prompt">{{rich .Question.Prompt}}</legend>{{else}}<div class="prompt" id="{{.Anchor}}-prompt">{{rich .Question.Prompt}}</div>{{end}}
+{{template "controls" .}}
+{{if .Grouped}}</fieldset>{{end}}
+{{with .Question.Hint}}<details class="hint"><summary>Hint</summary>{{rich .}}</details>{{end}}
+<div class="actions needs-script"><button type="button" class="check"{{if .Scored}} hidden{{end}}>{{if .Checkable}}Check answer{{else}}Save answer{{end}}</button><p class="result" role="status"></p></div>
+{{with .Rubric}}{{.}}{{end}}
+{{if or .Answer .Question.Explanation}}<details class="solution"><summary>{{if .Answer}}Answer{{else}}Explanation{{end}}</summary>{{.Answer}}{{with .Question.Explanation}}{{rich .}}{{end}}</details>{{end}}
+</section>{{end}}
+
+{{define "controls"}}{{$name := .Anchor}}{{$q := .Question}}
+{{- if or (eq $q.Type "multiple_choice") (eq $q.Type "multiple_select")}}{{$type := "radio"}}{{if eq $q.Type "multiple_select"}}{{$type = "checkbox"}}{{end}}
+{{range $q.Options}}<label class="option"><input type="{{$type}}" name="{{$name}}" value="{{.ID}}"><span>{{rich .Text}}</span></label>
+{{template "feedback" (feedback "option" .)}}
+{{end}}
+{{- else if eq $q.Type "true_false"}}<label class="option"><input type="radio" name="{{$name}}" value="true"><span>True</span></label>
+<label class="option"><input type="radio" name="{{$name}}" value="false"><span>False</span></label>
+{{- else if eq $q.Type "numeric"}}<p><input class="response" type="text" inputmode="decimal" autocomplete="off" aria-labelledby="{{$name}}-prompt">{{with $q.Unit}} {{.}}{{end}}</p>
+{{- else if eq $q.Type "short_answer"}}<p><input class="response" type="text" autocomplete="off" aria-labelledby="{{$name}}-prompt"></p>
+{{- else if eq $q.Type "matching"}}<ol class="choices">{{range $q.Responses}}<li>{{rich .Text}}{{template "feedback" (feedback "response" .)}}</li>{{end}}</ol>
+{{range $q.Premises}}<div class="pair"><div>{{rich .Text}}</div><select data-premise="{{.ID}}" aria-label="Match for {{.Text}}"><option value="">Choose</option>{{range $i, $r := $q.Responses}}<option value="{{$r.ID}}">{{letter $i}}</option>{{end}}</select></div>{{template "feedback" (feedback "premise" .)}}
+{{end}}
+{{- else if eq $q.Type "ordering"}}<ol class="ordering">{{range $q.Items}}<li data-item="{{.ID}}"><div class="row"><div>{{rich .Text}}</div><span class="needs-script"><button type="button" data-move="up" aria-label="Move up: {{.Text}}">Up</button> <button type="button" data-move="down" aria-label="Move down: {{.Text}}">Down</button></span></div>{{template "feedback" (feedback "item" .)}}</li>{{end}}</ol>
+{{- else}}<textarea class="response" rows="7" aria-labelledby="{{$name}}-prompt"></textarea>
+{{with requirements $q}}<p class="facts">{{.}}</p>{{end}}
+{{- end}}{{end}}
+
+{{define "feedback"}}{{with .Text}}<div data-feedback="{{$.Name}}" hidden>{{rich .}}</div>{{end}}{{end}}
