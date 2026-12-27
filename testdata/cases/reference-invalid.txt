@@ -1,0 +1,15 @@
+# A question reference needs both names.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:10
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question-ref
+bank: org.example.b
+```
+:::mcf-end

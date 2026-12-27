@@ -1,0 +1,14 @@
+# The matrix allows ungraded practice.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+evaluation: ungraded
+:::
+Text.
+:::mcf-end

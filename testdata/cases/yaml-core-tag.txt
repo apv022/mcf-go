@@ -1,0 +1,13 @@
+# The core tags name JSON types and are not custom.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: !!str 5
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

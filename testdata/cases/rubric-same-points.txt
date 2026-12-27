@@ -1,0 +1,14 @@
+# Level points are unique in a criterion.
+want: MCF_RUBRIC_INVALID lesson.mcf:4
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+rubrics: [{id: r, title: R, criteria: [{id: c, description: D, levels: [{id: x, description: X, points: 1}, {id: y, description: Y, points: 1}]}]}]
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

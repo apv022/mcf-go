@@ -1,0 +1,26 @@
+# A chapter lists each lesson once.
+want: MCF_SCHEMA_INVALID chapters/one/chapter.yaml:5, MCF_ID_DUPLICATE chapters/one/lessons/a.mcf
+-- manifest.yaml --
+mcf: '1.1'
+id: p
+title: P
+language: en
+chapters:
+  - source: chapters/one
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+  - lessons/a.mcf
+-- chapters/one/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

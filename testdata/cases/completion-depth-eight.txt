@@ -1,0 +1,14 @@
+# Eight levels are allowed.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+completion: {all: [{all: [{all: [{all: [{all: [{all: [{all: [{all: [{activity: a, requirement: viewed}]}]}]}]}]}]}]}]}
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

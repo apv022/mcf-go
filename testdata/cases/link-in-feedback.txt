@@ -1,0 +1,19 @@
+# References in question fields are checked at the field.
+want: MCF_ASSET_REFERENCE_UNRESOLVED lesson.mcf:13
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: multiple_choice
+prompt: P
+options: [{id: a, text: A, feedback: '![x](asset:none)'}, {id: b, text: B}]
+answer: a
+```
+:::mcf-end

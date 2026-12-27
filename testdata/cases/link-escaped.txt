@@ -1,0 +1,15 @@
+# URL escapes in a reference name the real file.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+![x](assets/a%20b.txt) [y](assets/a%20b.txt#part)
+:::mcf-end
+-- assets/a b.txt --
+x

@@ -1,0 +1,14 @@
+# Bank questions use question codes.
+want: MCF_QUESTION_FIELDS_INVALID bank.yaml:4
+-- manifest.yaml --
+mcf: '1.1'
+kind: question_bank
+id: org.example.b
+title: B
+language: en
+entry: bank.yaml
+-- bank.yaml --
+id: b
+title: B
+questions:
+  - {id: q, type: true_false, prompt: P}

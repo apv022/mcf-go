@@ -1,0 +1,14 @@
+# A repeated key keeps its own code inside a lesson.
+want: MCF_YAML_DUPLICATE_KEY lesson.mcf:4
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+id: again
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

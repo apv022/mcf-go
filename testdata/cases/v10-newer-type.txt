@@ -1,0 +1,29 @@
+# open_response is not a 1.0 type.
+want: MCF_QUESTION_TYPE_UNSUPPORTED chapters/one/lessons/a.mcf:11
+-- manifest.yaml --
+mcf: '1.0'
+id: p
+title: P
+language: en_US
+chapters:
+  - source: chapters/one
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+-- chapters/one/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: open_response
+prompt: P
+```
+:::mcf-end

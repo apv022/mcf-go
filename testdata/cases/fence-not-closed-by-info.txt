@@ -1,0 +1,16 @@
+# A closing fence has no info string.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+```
+```js
+:::mcf-end
+```
+:::mcf-end

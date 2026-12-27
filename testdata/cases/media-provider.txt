@@ -1,0 +1,13 @@
+# Only YouTube is a registered provider.
+want: MCF_FILE_MISSING lesson.mcf:9
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+@[video](vimeo:123) @[video](youtube:abc-_1)
+:::mcf-end

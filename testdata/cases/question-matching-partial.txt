@@ -1,0 +1,20 @@
+# Every premise needs a match.
+want: MCF_QUESTION_ANSWER_REFERENCE_INVALID lesson.mcf:15
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: matching
+prompt: P
+premises: [{id: a, text: A}, {id: b, text: B}, {id: c, text: C}]
+responses: [{id: x, text: X}, {id: y, text: Y}]
+answer: {a: x, b: y}
+```
+:::mcf-end

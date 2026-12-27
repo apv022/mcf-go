@@ -1,0 +1,18 @@
+# A leading zero does not make a number octal in YAML 1.2.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: numeric
+prompt: P
+answer: 010
+```
+:::mcf-end

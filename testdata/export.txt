@@ -1,0 +1,218 @@
+# A course that uses every field, for the export test.
+want:
+-- manifest.yaml --
+mcf: '1.1'
+kind: course
+id: everything
+title: Everything
+language: fr-CA
+version: '1.0.0'
+cover: assets/pic.svg
+description: Package description
+authors: [Author One]
+license: CC-BY-4.0
+subjects: [Subject one]
+keywords: [Keyword one]
+level: {label: undergraduate, identifier: first-year}
+estimated_duration: PT2H30M
+prerequisites: [{statement: Know algebra}]
+learning_outcomes:
+  - {id: one, statement: Outcome one, framework: {name: Framework one, identifier: F.1}}
+relationships:
+  - {type: translation_of, package: org.example.other, language: en, href: 'https://example.org/other.mcf.zip'}
+assets:
+  - id: clip
+    source: assets/clip.mp4
+    title: Clip
+    description: Asset description
+    creator: Creator one
+    license: CC0-1.0
+    attribution_url: https://example.org/clip
+    captions: [{source: assets/clip.vtt, language: fr, kind: captions}]
+    transcript: {source: assets/clip.md}
+    alternates: [{source: assets/pic.svg, purpose: low_bandwidth, description: Low bandwidth version}]
+chapters:
+  - source: chapters/one
+-- chapters/one/chapter.yaml --
+id: one
+title: Chapter one
+description: Chapter description
+lessons: [lessons/one.mcf, lessons/two.mcf]
+-- chapters/one/lessons/one.mcf --
+---
+id: one
+title: Lesson one
+description: Lesson description
+rubrics:
+  - id: r
+    title: Rubric one
+    criteria:
+      - id: c
+        description: Criterion one
+        levels:
+          - {id: high, description: Level one, points: 2}
+          - {id: low, description: Level two, points: 0}
+completion:
+  any:
+    - {activity: quiz, requirement: passed, minimum_score: 0.7}
+    - all: [{activity: read, requirement: viewed}, {question: mc, requirement: answered}]
+---
+
+:::mcf-activity
+type: notes
+id: read
+title: Read
+description: Activity description
+:::
+
+Text with $x_1^2$ and `$code$`.
+
+$$
+\frac{a}{b}
+$$
+
+![Picture](../../../assets/pic.svg)
+![Same picture](<../../../assets/pic.svg> "Title")
+
+@[video](asset:clip "Watch this")
+@[video](youtube:abc123 "Online")
+
+[Next lesson](two.mcf) and [a file](../../../assets/notes.pdf) and [a page](../../../assets/page.html).
+
+<script>alert(1)</script>
+<b onclick="alert(1)">bold</b>
+
+| a | b |
+|---|:-:|
+| $|x|$ | 2 |
+
+:::mcf-end
+
+:::mcf-activity
+type: assessment
+id: quiz
+title: Quiz
+passing_score: 0.7
+randomize: true
+question_pool_size: 2
+:::
+
+```mcf-question
+id: mc
+type: multiple_choice
+prompt: Prompt choice
+options:
+  - {id: a, text: 'Option $a$', feedback: Feedback *a*, weight: 1}
+  - {id: b, text: '</script><script>alert(2)</script>', weight: 0.5}
+answer: a
+hint: Hint one
+explanation: Explanation one
+```
+
+[shared]: https://example.org/shared
+
+```mcf-question
+id: number
+type: numeric
+prompt: 'See [this][shared]'
+answer: 9.81
+unit: kg
+tolerance: {absolute: 0.1, relative: 0.01}
+```
+A line right after a question, with a [link][shared].
+
+```mcf-question
+id: match
+type: matching
+prompt: Match
+premises: [{id: a, text: Premise one, feedback: PF}, {id: b, text: B}]
+responses: [{id: a, text: Response one, feedback: RF}, {id: b, text: B}]
+answer: {a: b, b: a}
+scoring: partial
+```
+
+:::mcf-end
+-- chapters/one/lessons/two.mcf --
+---
+id: two
+title: Lesson two
+rubrics:
+  - id: r
+    title: Rubric one
+    criteria:
+      - id: c
+        description: Criterion one
+        levels:
+          - {id: high, description: Level one, points: 2}
+          - {id: low, description: Level two, points: 0}
+---
+:::mcf-activity
+type: practice
+id: work
+:::
+```mcf-question
+id: order
+type: ordering
+prompt: Order
+items: [{id: a, text: Item one}, {id: b, text: B}]
+answer: [b, a]
+```
+```mcf-question
+id: many
+type: multiple_select
+prompt: Many
+options: [{id: a, text: A}, {id: b, text: B}, {id: c, text: C}]
+answer: [a, b]
+scoring: partial
+```
+```mcf-question
+id: truth
+type: true_false
+prompt: "True?"
+answer: false
+```
+```mcf-question
+id: short
+type: short_answer
+prompt: Short
+answers: [MCF, Modular Curriculum Format]
+```
+```mcf-question
+id: essay
+type: essay
+prompt: Essay
+rubric: r
+```
+```mcf-question
+id: open
+type: open_response
+prompt: Open
+minimum_words: 5
+minimum_sentences: 1
+keywords: [alpha, beta]
+minimum_keywords: 1
+```
+:::mcf-end
+:::mcf-activity
+type: assignment
+id: project
+rubric: r
+submission: {modes: [file, url], minimum_files: 1, maximum_files: 3, accepted_media_types: [accepted/type], maximum_file_size: 1000}
+:::
+Do it.
+:::mcf-end
+-- assets/pic.svg --
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="0 0 120 80"><script>window.pwned = 1</script><rect width="120" height="80" fill="#fff"/><circle cx="60" cy="40" r="30" fill="none" stroke="#123" stroke-width="3"/></svg>
+-- assets/clip.mp4 --
+not really a video
+-- assets/clip.vtt --
+WEBVTT
+
+00:00.000 --> 00:01.000
+Hi
+-- assets/clip.md --
+Transcript text
+-- assets/notes.pdf --
+%PDF-1.4
+-- assets/page.html --
+<script>alert(1)</script>

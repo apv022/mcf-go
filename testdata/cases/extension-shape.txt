@@ -1,0 +1,22 @@
+# An extension needs required and data.
+want: MCF_SCHEMA_INVALID manifest.yaml:8
+-- manifest.yaml --
+mcf: '1.1'
+kind: lesson
+id: p
+title: P
+language: en
+entry: lesson.mcf
+extensions:
+  org.example.x: {required: false}
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

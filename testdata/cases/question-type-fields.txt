@@ -1,0 +1,19 @@
+# Fields of another type are not allowed.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:14
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: true_false
+prompt: P
+answer: true
+tolerance: 1
+```
+:::mcf-end

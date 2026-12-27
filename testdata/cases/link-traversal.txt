@@ -1,0 +1,13 @@
+# Nor leave the package.
+want: MCF_PATH_TRAVERSAL lesson.mcf:9
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+[x](../secret.txt)
+:::mcf-end

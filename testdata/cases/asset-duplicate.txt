@@ -1,0 +1,23 @@
+# Asset IDs are unique.
+want: MCF_ID_DUPLICATE manifest.yaml:7
+-- manifest.yaml --
+mcf: '1.1'
+kind: lesson
+id: p
+title: P
+language: en
+entry: lesson.mcf
+assets: [{id: a, source: assets/a.txt}, {id: a, source: assets/a.txt}]
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end
+-- assets/a.txt --
+x

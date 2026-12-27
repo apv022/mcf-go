@@ -1,0 +1,6 @@
+# Frontmatter must end.
+want: MCF_LESSON_FRONTMATTER_INVALID lesson.mcf:1
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson

@@ -1,0 +1,19 @@
+# Comments and blank lines may surround activities.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+
+<!-- one --> <!-- two
+lines -->
+   
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end
+<!-- :::mcf-activity
+-->

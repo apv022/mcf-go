@@ -1,0 +1,21 @@
+# A required package is not an error for one package on its own.
+want:
+-- manifest.yaml --
+mcf: '1.1'
+kind: lesson
+id: p
+title: P
+language: en
+entry: lesson.mcf
+relationships: [{type: requires, package: org.example.bank, version: '1', href: deps/bank.mcf.zip}]
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

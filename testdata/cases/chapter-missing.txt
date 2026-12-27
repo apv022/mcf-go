@@ -1,0 +1,11 @@
+# A chapter directory without chapter.yaml.
+want: MCF_PACKAGE_ENTRY_MISSING chapters/one/chapter.yaml
+-- manifest.yaml --
+mcf: '1.1'
+id: p
+title: P
+language: en
+chapters:
+  - source: chapters/one
+-- chapters/one/x --
+x

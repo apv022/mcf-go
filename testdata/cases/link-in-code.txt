@@ -1,0 +1,15 @@
+# Links in code and math are not references.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+`[x](none.png)` and $f[x](none)$ and
+
+    [x](none.png)
+:::mcf-end

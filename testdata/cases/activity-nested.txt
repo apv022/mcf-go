@@ -1,0 +1,18 @@
+# Activities do not nest.
+want: MCF_ACTIVITY_NESTED lesson.mcf:9, MCF_LESSON_CONTENT_OUTSIDE_ACTIVITY lesson.mcf:15
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end
+:::mcf-end

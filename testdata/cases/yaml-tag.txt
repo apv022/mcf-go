@@ -1,0 +1,13 @@
+# So are custom tags.
+want: MCF_LESSON_FRONTMATTER_INVALID lesson.mcf:3
+-- lesson.mcf --
+---
+id: lesson
+title: !t Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

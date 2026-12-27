@@ -1,0 +1,20 @@
+# points: 0 and required: false are kept.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: true_false
+prompt: P
+answer: true
+points: 0
+required: false
+```
+:::mcf-end

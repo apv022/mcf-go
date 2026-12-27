@@ -1,0 +1,13 @@
+# An indented marker is not a marker.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+ :::mcf-end
+:::mcf-end

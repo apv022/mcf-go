@@ -1,0 +1,10 @@
+# An activity header must close.
+want: MCF_ACTIVITY_HEADER_INVALID lesson.mcf:5
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a

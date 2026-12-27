@@ -1,0 +1,20 @@
+# The version is a string, not a number.
+want: MCF_VERSION_UNSUPPORTED manifest.yaml:1
+-- manifest.yaml --
+mcf: 1.1
+kind: lesson
+id: p
+title: P
+language: en
+entry: lesson.mcf
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

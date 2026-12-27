@@ -1,0 +1,14 @@
+# Only assessments have a passing score.
+want: MCF_ACTIVITY_HEADER_INVALID lesson.mcf:8
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+passing_score: 0.5
+:::
+Text.
+:::mcf-end

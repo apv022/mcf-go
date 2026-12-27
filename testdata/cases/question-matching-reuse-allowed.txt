@@ -1,0 +1,21 @@
+# Reuse can be allowed.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: matching
+prompt: P
+premises: [{id: a, text: A}, {id: b, text: B}]
+responses: [{id: x, text: X}, {id: y, text: Y}]
+answer: {a: x, b: x}
+reuse_responses: true
+```
+:::mcf-end

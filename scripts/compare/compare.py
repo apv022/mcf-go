@@ -7,7 +7,7 @@ A PACKAGE that has no manifest.yaml is searched for packages below it. For a
 valid package the normalized JSON is compared; for every package the validity
 and the set of error codes are compared. The exit status is 1 when a valid
 package's JSON or any package's validity differs from mcf-npm and the difference
-is not listed in expected.json next to this script.
+is not listed, with its reason, in expected.json next to this script.
 """
 
 import argparse
@@ -84,6 +84,16 @@ def differences(a, b, at=""):
         yield f"{at}: {str(a)[:80]!r}, other has {str(b)[:80]!r}"
 
 
+def explained(tool, item, mine, other):
+    """Differences that hold for every package, with the section of
+    docs/CONFORMANCE.md that explains them."""
+    if tool == "python" and item.endswith(".question_references: only in mcf-go"):
+        return "python leaves out an empty question_references list"
+    if item.startswith("codes ") and set(other.get("codes", ())) == {"MCF_SCHEMA_INVALID"}:
+        return "the other tool has one general code for this problem"
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--go", required=True)
@@ -103,6 +113,7 @@ def main():
             "python": lines([sys.executable, str(HERE / "dump.py"), *packages], env=os.environ | {"PYTHONPATH": str(Path(args.python) / "src")}),
         }
     unexplained = same = 0
+    general = {}
     for package in packages:
         mine, name = go[package], Path(package).name
         for tool, results in others.items():
@@ -115,6 +126,9 @@ def main():
                 found += differences(mine["model"], other["model"])
             elif not set(mine["codes"]) & set(other["codes"]):
                 found.append(f"codes {sorted(set(mine['codes']))} here, {sorted(set(other['codes']))} there")
+            for reason in {explained(tool, item, mine, other) for item in found} - {None}:
+                general[f"{tool}: {reason}"] = general.get(f"{tool}: {reason}", 0) + 1
+            found = [item for item in found if not explained(tool, item, mine, other)]
             if not found:
                 same += 1
                 continue
@@ -122,10 +136,12 @@ def main():
             if not reason and tool == "npm":
                 unexplained += 1
             print(f"{package} vs {tool}: {'expected: ' + reason if reason else 'DIFFERENT'}")
-            for item in found[:12]:
+            for item in found[:4]:
                 print(f"  {item}")
-            if len(found) > 12:
-                print(f"  and {len(found) - 12} more")
+            if len(found) > 4:
+                print(f"  and {len(found) - 4} more")
+    for reason, count in sorted(general.items()):
+        print(f"{count} packages, {reason}")
     print(f"{len(packages)} packages, {same} comparisons equal, {unexplained} unexplained differences from mcf-npm")
     return 1 if unexplained else 0
 

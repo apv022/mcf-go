@@ -1,0 +1,19 @@
+# minimum_keywords cannot exceed the list.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:14
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: open_response
+prompt: P
+keywords: [a]
+minimum_keywords: 2
+```
+:::mcf-end

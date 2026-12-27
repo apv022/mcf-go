@@ -1,0 +1,17 @@
+# A question reference may carry extensions.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question-ref
+bank: org.example.b
+question: q-1
+extensions: {org.example.x: {required: false, data: 1}}
+```
+:::mcf-end

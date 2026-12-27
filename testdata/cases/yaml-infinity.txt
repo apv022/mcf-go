@@ -1,0 +1,18 @@
+# Numbers must be finite, also when they overflow.
+want: MCF_QUESTION_YAML_INVALID lesson.mcf:13
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: numeric
+prompt: P
+answer: 1e999
+```
+:::mcf-end

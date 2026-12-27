@@ -1,0 +1,13 @@
+# A lone carriage return is not a line ending.
+want: MCF_LESSON_FRONTMATTER_INVALID lesson.mcf:9
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+ab
+:::mcf-end

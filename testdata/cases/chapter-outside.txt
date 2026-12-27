@@ -1,0 +1,14 @@
+# A chapter must be under chapters/.
+want: MCF_PATH_INVALID manifest.yaml:6
+-- manifest.yaml --
+mcf: '1.1'
+id: p
+title: P
+language: en
+chapters:
+  - source: one
+-- one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf

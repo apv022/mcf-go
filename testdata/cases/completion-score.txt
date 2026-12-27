@@ -1,0 +1,14 @@
+# minimum_score goes only with passed.
+want: MCF_COMPLETION_INVALID lesson.mcf:4
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+completion: {all: [{activity: a, requirement: viewed, minimum_score: 0.5}]}
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

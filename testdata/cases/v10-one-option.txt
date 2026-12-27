@@ -1,0 +1,31 @@
+# 1.0 does not ask for two options.
+want:
+-- manifest.yaml --
+mcf: '1.0'
+id: p
+title: P
+language: en_US
+chapters:
+  - source: chapters/one
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+-- chapters/one/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: multiple_choice
+prompt: P
+options: [{id: a, text: A}]
+answer: a
+```
+:::mcf-end

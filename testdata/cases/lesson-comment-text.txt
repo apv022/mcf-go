@@ -1,0 +1,14 @@
+# Text after a comment is content.
+want: MCF_LESSON_CONTENT_OUTSIDE_ACTIVITY lesson.mcf:5
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+<!-- x --> text
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

@@ -1,0 +1,14 @@
+# minimum_files cannot exceed maximum_files.
+want: MCF_ACTIVITY_HEADER_INVALID lesson.mcf:8
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: assignment
+id: a
+submission: {modes: [file], minimum_files: 3, maximum_files: 2}
+:::
+Text.
+:::mcf-end

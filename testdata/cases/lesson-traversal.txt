@@ -1,0 +1,14 @@
+# A lesson path cannot leave the chapter.
+want: MCF_PATH_TRAVERSAL chapters/one/chapter.yaml:4
+-- manifest.yaml --
+mcf: '1.1'
+id: p
+title: P
+language: en
+chapters:
+  - source: chapters/one
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/../../a.mcf

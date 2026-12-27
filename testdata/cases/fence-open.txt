@@ -1,0 +1,14 @@
+# An unclosed fence hides the end marker.
+want: MCF_ACTIVITY_UNTERMINATED lesson.mcf:9
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+```
+code
+:::mcf-end

@@ -1,0 +1,13 @@
+# Delimiters have no trailing characters.
+want: MCF_LESSON_FRONTMATTER_INVALID lesson.mcf:1
+-- lesson.mcf --
+--- 
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

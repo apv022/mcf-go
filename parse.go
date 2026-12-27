@@ -679,9 +679,15 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 	p.decode(header, activity, file)
 	p.checkRubricReference(header.get("rubric"), scope, id)
 
+	body, bodyLine := lexed.body, lexed.bodyLine
+	if p.edition.version == "1.0" { // the established 1.0 model starts at the first text
+		for len(body) > 1 && strings.TrimSpace(body[0]) == "" {
+			body, bodyLine = body[1:], bodyLine+1
+		}
+	}
 	var content []string
 	count := 0
-	for _, b := range splitBlocks(lexed.body, lexed.bodyLine, p.edition.fences) {
+	for _, b := range splitBlocks(body, bodyLine, p.edition.fences) {
 		switch b.fence {
 		case "":
 			content = append(content, b.text)
@@ -718,9 +724,6 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 		}
 	}
 	activity.Content = strings.Join(content, "\n")
-	if p.edition.version == "1.0" {
-		activity.Content = trimLeadingBlankLines(activity.Content)
-	}
 	if size := header.get("question_pool_size"); size != nil && size.kind == kindNumber && size.num > float64(count) {
 		p.report("MCF_QUESTION_POOL_INVALID", file, size, id, "question_pool_size is %v, but the activity has %d question(s)", size.num, count)
 	}
@@ -734,16 +737,6 @@ func (p *parser) placeholder(line string) []string {
 		return []string{"", line, ""}
 	}
 	return []string{line}
-}
-
-func trimLeadingBlankLines(s string) string {
-	for {
-		line, rest, found := strings.Cut(s, "\n")
-		if !found || strings.TrimSpace(line) != "" {
-			return s
-		}
-		s = rest
-	}
 }
 
 // question validates one question mapping. seen holds the IDs used so far in

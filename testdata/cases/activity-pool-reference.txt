@@ -1,0 +1,23 @@
+# Referenced questions count towards the pool.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+question_pool_size: 2
+:::
+```mcf-question
+id: q
+type: true_false
+prompt: P
+answer: true
+```
+```mcf-question-ref
+bank: b
+question: x
+```
+:::mcf-end

@@ -1,0 +1,19 @@
+# Two options at least.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:13
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: multiple_choice
+prompt: P
+options: [{id: a, text: A}]
+answer: a
+```
+:::mcf-end

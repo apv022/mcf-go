@@ -1,0 +1,15 @@
+# A 1.2 figure fence is a code block in 1.1.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+```mcf-figure
+id: f
+```
+:::mcf-end

@@ -1,0 +1,14 @@
+# Content after the last activity.
+want: MCF_LESSON_CONTENT_OUTSIDE_ACTIVITY lesson.mcf:11
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end
+after

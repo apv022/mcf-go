@@ -1,0 +1,42 @@
+# Chapter IDs are unique in a course.
+want: MCF_ID_DUPLICATE chapters/two/chapter.yaml:1, MCF_ID_DUPLICATE chapters/two/lessons/a.mcf
+-- manifest.yaml --
+mcf: '1.1'
+id: p
+title: P
+language: en
+chapters:
+  - source: chapters/one
+  - source: chapters/two
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+-- chapters/one/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end
+-- chapters/two/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+-- chapters/two/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

@@ -1,0 +1,14 @@
+# Nine are not.
+want: MCF_COMPLETION_INVALID lesson.mcf:4
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+completion: {all: [{all: [{all: [{all: [{all: [{all: [{all: [{all: [{all: [{activity: a, requirement: viewed}]}]}]}]}]}]}]}]}]}
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

@@ -1,0 +1,18 @@
+# The fence's own indentation is removed from its content.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+  ```mcf-question
+  id: q
+  type: true_false
+  prompt: P
+  answer: true
+  ```
+:::mcf-end

@@ -1,0 +1,19 @@
+# The order names every item.
+want: MCF_QUESTION_ANSWER_REFERENCE_INVALID lesson.mcf:14
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: ordering
+prompt: P
+items: [{id: a, text: A}, {id: b, text: B}, {id: c, text: C}]
+answer: [a, b]
+```
+:::mcf-end

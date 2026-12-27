@@ -1,0 +1,4 @@
+# The manifest must be a mapping.
+want: MCF_SCHEMA_INVALID manifest.yaml:1
+-- manifest.yaml --
+- a

@@ -1,0 +1,18 @@
+# Only true and false are booleans, so this answer is a string.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:13
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: true_false
+prompt: P
+answer: yes
+```
+:::mcf-end

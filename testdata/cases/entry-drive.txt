@@ -1,0 +1,20 @@
+# A drive prefix is not relative.
+want: MCF_PATH_INVALID manifest.yaml:6
+-- manifest.yaml --
+mcf: '1.1'
+kind: lesson
+id: p
+title: P
+language: en
+entry: C:/lesson.mcf
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

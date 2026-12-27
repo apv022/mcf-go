@@ -1,0 +1,26 @@
+# 1.0 has no kinds.
+want: MCF_SCHEMA_INVALID manifest.yaml:7
+-- manifest.yaml --
+mcf: '1.0'
+id: p
+title: P
+language: en_US
+chapters:
+  - source: chapters/one
+kind: course
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+-- chapters/one/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

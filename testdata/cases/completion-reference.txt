@@ -1,0 +1,17 @@
+# A referenced bank question is part of the lesson.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+completion: {any: [{question: q-1, requirement: answered}]}
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question-ref
+bank: org.example.b
+question: q-1
+```
+:::mcf-end

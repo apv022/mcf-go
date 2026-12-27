@@ -1,0 +1,9 @@
+# A chapter directory that does not exist.
+want: MCF_FILE_MISSING manifest.yaml:6
+-- manifest.yaml --
+mcf: '1.1'
+id: p
+title: P
+language: en
+chapters:
+  - source: chapters/one

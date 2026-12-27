@@ -1,0 +1,17 @@
+# A question fence inside a longer fence is an example, not a question.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+````markdown
+```mcf-question
+not: a question
+```
+````
+:::mcf-end

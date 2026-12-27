@@ -1,0 +1,20 @@
+# Markers inside a code fence are code, for either fence character.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+````md
+:::mcf-end
+```
+:::mcf-activity
+````
+~~~ `x`
+:::mcf-end
+~~~
+:::mcf-end

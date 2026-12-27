@@ -1,0 +1,15 @@
+# A question fence holds a mapping.
+want: MCF_QUESTION_YAML_INVALID lesson.mcf:10
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+- a
+```
+:::mcf-end

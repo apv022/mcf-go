@@ -1,0 +1,19 @@
+# A relative tolerance is greater than zero.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:14
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: numeric
+prompt: P
+answer: 5
+tolerance: {relative: 0}
+```
+:::mcf-end

@@ -1,0 +1,20 @@
+# A rubric needs manual evaluation.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:15
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+rubrics: [{id: r, title: R, criteria: [{id: c, description: D, levels: [{id: x, description: X, points: 1}, {id: y, description: Y, points: 0}]}]}]
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: essay
+prompt: P
+rubric: r
+evaluation: completion
+```
+:::mcf-end

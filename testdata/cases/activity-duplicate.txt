@@ -1,0 +1,19 @@
+# Activity IDs are unique in a lesson.
+want: MCF_ID_DUPLICATE lesson.mcf:13
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

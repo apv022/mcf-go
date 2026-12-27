@@ -1,0 +1,13 @@
+# Remote links are valid source.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+[x](https://example.org/a) <https://example.org> [m](mailto:a@example.org) [h](http://example.org) [t](#top)
+:::mcf-end

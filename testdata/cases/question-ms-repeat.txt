@@ -1,0 +1,19 @@
+# An answer list has no repeats.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:14
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: multiple_select
+prompt: P
+options: [{id: a, text: A}, {id: b, text: B}]
+answer: [a, a]
+```
+:::mcf-end

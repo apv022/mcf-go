@@ -1,0 +1,25 @@
+# But not leave it.
+want: MCF_PATH_TRAVERSAL chapters/one/lessons/a.mcf:9
+-- manifest.yaml --
+mcf: '1.0'
+id: p
+title: P
+language: en_US
+chapters:
+  - source: chapters/one
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+-- chapters/one/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+![x](../../../../a.txt)
+:::mcf-end

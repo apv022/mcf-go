@@ -1,0 +1,14 @@
+# U+0085 and U+2028 are ordinary characters in YAML 1.2.
+want:
+-- lesson.mcf --
+---
+id: lesson
+title: |-
+  a bc
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

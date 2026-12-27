@@ -1,0 +1,26 @@
+# A lesson can use a package rubric.
+want:
+-- manifest.yaml --
+mcf: '1.1'
+kind: lesson
+id: p
+title: P
+language: en
+entry: lesson.mcf
+rubrics: [{id: r, title: R, criteria: [{id: c, description: D, levels: [{id: x, description: X, points: 1}, {id: y, description: Y, points: 0}]}]}]
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: essay
+prompt: P
+rubric: r
+```
+:::mcf-end

@@ -1,0 +1,19 @@
+# The answer is one option ID.
+want: MCF_QUESTION_ANSWER_REFERENCE_INVALID lesson.mcf:14, MCF_QUESTION_FIELDS_INVALID lesson.mcf:14
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: multiple_choice
+prompt: P
+options: [{id: a, text: A}, {id: b, text: B}]
+answer: [a]
+```
+:::mcf-end

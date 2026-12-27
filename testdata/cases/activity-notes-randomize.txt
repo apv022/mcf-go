@@ -1,0 +1,14 @@
+# Notes have no question delivery fields.
+want: MCF_ACTIVITY_HEADER_INVALID lesson.mcf:8
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+randomize: true
+:::
+Text.
+:::mcf-end

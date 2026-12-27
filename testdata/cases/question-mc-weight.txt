@@ -1,0 +1,19 @@
+# The answer must have weight 1.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:13
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: multiple_choice
+prompt: P
+options: [{id: a, text: A, weight: 0.5}, {id: b, text: B, weight: 0}]
+answer: a
+```
+:::mcf-end

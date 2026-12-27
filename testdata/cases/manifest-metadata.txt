@@ -1,0 +1,30 @@
+# Every common metadata field, all valid.
+want:
+-- manifest.yaml --
+mcf: '1.1'
+kind: lesson
+id: p
+title: P
+language: en
+entry: lesson.mcf
+version: '1'
+description: D
+authors: [A]
+license: CC-BY-4.0
+subjects: [s]
+keywords: [k]
+level: {label: undergraduate, identifier: first-year, uri: 'https://example.org/l'}
+estimated_duration: P1DT2H30M
+prerequisites: [{statement: S, identifier: i, uri: 'https://example.org', package: other}]
+learning_outcomes: [{id: o, statement: S, framework: {name: N, identifier: I, uri: 'https://example.org'}}]
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

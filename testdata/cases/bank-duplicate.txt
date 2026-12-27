@@ -1,0 +1,15 @@
+# Question IDs are unique in a bank.
+want: MCF_ID_DUPLICATE bank.yaml:5
+-- manifest.yaml --
+mcf: '1.1'
+kind: question_bank
+id: org.example.b
+title: B
+language: en
+entry: bank.yaml
+-- bank.yaml --
+id: b
+title: B
+questions:
+  - {id: q, type: true_false, prompt: P, answer: true}
+  - {id: q, type: true_false, prompt: P, answer: true}

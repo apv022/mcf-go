@@ -1,0 +1,14 @@
+# A comment must be complete.
+want: MCF_LESSON_CONTENT_OUTSIDE_ACTIVITY lesson.mcf:5
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+<!-- open
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

@@ -1,0 +1,14 @@
+# all and any exclude each other.
+want: MCF_COMPLETION_INVALID lesson.mcf:4
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+completion: {all: [{activity: a, requirement: viewed}], any: [{activity: a, requirement: viewed}]}
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+Text.
+:::mcf-end

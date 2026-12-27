@@ -1,0 +1,13 @@
+# Active URI schemes are refused by policy, not as invalid source.
+want: MCF_SECURITY_POLICY_REJECTED lesson.mcf:9
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: notes
+id: a
+:::
+[x](JavaScript:alert(1))
+:::mcf-end

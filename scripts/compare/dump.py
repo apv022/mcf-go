@@ -22,6 +22,12 @@ def plain(value):
                 out |= {key: plain(part) for key, part in item.items() if key != "_temporary_package_root"}
             else:
                 out[field.name] = plain(item)
+        # The Python model has one class for every package kind, whose unused
+        # lists are empty, and leaves an empty reference list as None.
+        kind = out.get("kind")
+        for name, owner in {"chapters": "course", "lessons": "module", "questions": "question_bank"}.items():
+            if kind and kind != owner and out.get(name) == []:
+                del out[name]
         return out
     if isinstance(value, dict):
         return {key: plain(item) for key, item in value.items()}

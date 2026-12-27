@@ -1,0 +1,25 @@
+# assignment is not a 1.0 activity.
+want: MCF_ACTIVITY_TYPE_UNSUPPORTED chapters/one/lessons/a.mcf:6
+-- manifest.yaml --
+mcf: '1.0'
+id: p
+title: P
+language: en_US
+chapters:
+  - source: chapters/one
+-- chapters/one/chapter.yaml --
+id: one
+title: One
+lessons:
+  - lessons/a.mcf
+-- chapters/one/lessons/a.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: assignment
+id: a
+:::
+Text.
+:::mcf-end

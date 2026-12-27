@@ -1,0 +1,18 @@
+# minimum_keywords needs keywords.
+want: MCF_QUESTION_FIELDS_INVALID lesson.mcf:10
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-question
+id: q
+type: open_response
+prompt: P
+minimum_keywords: 2
+```
+:::mcf-end
