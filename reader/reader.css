@@ -31,7 +31,9 @@ html:not(.scripted) .needs-script { display: none; }
 .layout { display: grid; grid-template-columns: 18rem minmax(0, 1fr); max-width: 72rem; margin: 0 auto; }
 nav { padding: 1.25rem; border-right: 1px solid var(--line); line-height: 1.4; }
 nav ol { list-style: none; margin: 0; padding: 0; }
-nav > ol > li { margin-bottom: 1rem; }
+.menu { margin: 0; }
+.menu > summary { display: none; }
+.menu > ol > li { margin-bottom: 1rem; }
 nav li li a { display: block; padding: .3rem .5rem; border-radius: .25rem; text-decoration: none; }
 nav a[aria-current] { background: var(--code); font-weight: 600; }
 nav .label { display: block; margin-bottom: .25rem; }
@@ -92,7 +94,8 @@ summary { cursor: pointer; font-family: system-ui, sans-serif; font-size: .9375r
 .turn { display: flex; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--line); margin-top: 3rem; padding-top: 1rem; }
 @media (max-width: 48rem) {
   .layout { display: block; }
-  nav { border-right: 0; border-bottom: 1px solid var(--line); }
+  .menu > summary { display: block; font-weight: 600; }
+  nav { padding-block: .5rem; border-right: 0; border-bottom: 1px solid var(--line); }
 }
 @media print {
   :root, :root[data-theme="dark"] { --page: #fff; --panel: #fff; --ink: #000; --quiet: #444; --line: #999; --link: #000; --code: #f4f4f4; --right: #000; --wrong: #000; color-scheme: light; }

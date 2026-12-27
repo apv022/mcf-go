@@ -21,11 +21,13 @@
 <label>Theme <select id="theme"><option value="auto">Automatic</option><option value="light">Light</option><option value="dark">Dark</option></select></label></header>
 <div class="layout">
 <nav aria-label="Contents">
+<details class="menu" open><summary>Contents</summary>
 <ol>
 <li><ol><li><a href="{{.Home}}"{{if eq .Current "overview"}} aria-current="page"{{end}}>Overview</a></li></ol></li>
 {{range .Contents}}<li>{{if .Title}}<span class="label">{{.Title}}</span>{{end}}
 <ol>{{range .Lessons}}<li><a href="{{.Href}}"{{if eq $.Current .Anchor}} aria-current="page"{{end}}>{{.Title}}</a></li>{{end}}</ol></li>
 {{end}}</ol>
+</details>
 </nav>
 <main id="content">
 {{if .Overview}}{{template "overview" .}}{{end}}
@@ -84,7 +86,7 @@
 <h1>{{.Lesson.Title}}</h1>
 {{with .Lesson.Description}}<p>{{.}}</p>{{end}}
 {{template "facts" .Lesson.Metadata}}
-{{with .Lesson.Completion}}<p class="label">To complete this lesson</p>
+{{with .Completion}}<p class="label">To complete this lesson</p>
 {{template "completion" .}}{{end}}
 {{range .Activities}}<section class="activity" id="{{.Anchor}}" data-type="{{.Activity.Type}}"{{with .Activity.Randomize}} data-randomize="{{.}}"{{end}}{{with .Activity.QuestionPoolSize}} data-pool="{{.}}"{{end}}{{with .Activity.PassingScore}} data-passing="{{.}}"{{end}}>
 <p class="label">{{kind .Activity.Type}}</p>
@@ -104,7 +106,7 @@
 
 {{define "completion"}}{{if .All}}<p>All of these:</p><ul>{{range .All}}<li>{{template "completion" .}}</li>{{end}}</ul>
 {{- else if .Any}}<p>One of these:</p><ul>{{range .Any}}<li>{{template "completion" .}}</li>{{end}}</ul>
-{{- else}}{{if .Activity}}Activity <em>{{.Activity}}</em>{{else}}Question <em>{{.Question}}</em>{{end}}: {{requirement .Requirement}}{{with .MinimumScore}} with at least {{percent .}}{{end}}{{end}}{{end}}
+{{- else}}<a href="{{.Href}}">{{.Title}}</a>: {{requirement .Requirement}}{{with .MinimumScore}} with at least {{percent .}}{{end}}{{end}}{{end}}
 
 {{define "submission"}}<h3>What to hand in</h3>
 <dl class="facts"><dt>As</dt><dd>{{join .Modes}}</dd>

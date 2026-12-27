@@ -1,0 +1,1376 @@
+[
+ {
+  "name": "multiple choice",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 2,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "multiple_choice",
+   "options": [
+    {
+     "id": "a",
+     "text": "A",
+     "feedback": "FA"
+    },
+    {
+     "id": "b",
+     "text": "B",
+     "feedback": "FB"
+    },
+    {
+     "id": "c",
+     "text": "C"
+    },
+    {
+     "id": "d",
+     "text": "D"
+    }
+   ],
+   "answer": "b"
+  },
+  "cases": [
+   {
+    "response": "b",
+    "complete": true,
+    "correct": true,
+    "earned": 2,
+    "extra": {
+     "feedback": [
+      "option/b"
+     ]
+    }
+   },
+   {
+    "response": "a",
+    "complete": true,
+    "correct": false,
+    "earned": 0,
+    "extra": {
+     "feedback": [
+      "option/a"
+     ]
+    }
+   },
+   {
+    "response": "c",
+    "complete": true,
+    "correct": false,
+    "earned": 0,
+    "extra": {
+     "feedback": []
+    }
+   },
+   {
+    "response": null,
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   },
+   {
+    "response": "",
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "weighted choice",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 2,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "multiple_choice",
+   "options": [
+    {
+     "id": "a",
+     "text": "A",
+     "weight": 1
+    },
+    {
+     "id": "b",
+     "text": "B",
+     "weight": 0.25
+    },
+    {
+     "id": "c",
+     "text": "C",
+     "weight": 0
+    }
+   ],
+   "answer": "a"
+  },
+  "cases": [
+   {
+    "response": "a",
+    "complete": true,
+    "correct": true,
+    "earned": 2
+   },
+   {
+    "response": "b",
+    "complete": true,
+    "correct": false,
+    "earned": 0.5
+   },
+   {
+    "response": "c",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "multiple select exact",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "multiple_select",
+   "options": [
+    {
+     "id": "a",
+     "text": "A",
+     "feedback": "FA"
+    },
+    {
+     "id": "b",
+     "text": "B",
+     "feedback": "FB"
+    },
+    {
+     "id": "c",
+     "text": "C"
+    },
+    {
+     "id": "d",
+     "text": "D"
+    }
+   ],
+   "answer": [
+    "a",
+    "b"
+   ]
+  },
+  "cases": [
+   {
+    "response": [
+     "b",
+     "a"
+    ],
+    "complete": true,
+    "correct": true,
+    "earned": 1,
+    "extra": {
+     "feedback": [
+      "option/a",
+      "option/b"
+     ]
+    }
+   },
+   {
+    "response": [
+     "a"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": [
+     "a",
+     "b",
+     "c"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": [],
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   },
+   {
+    "response": null,
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "multiple select partial",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 4,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "multiple_select",
+   "options": [
+    {
+     "id": "a",
+     "text": "A",
+     "feedback": "FA"
+    },
+    {
+     "id": "b",
+     "text": "B",
+     "feedback": "FB"
+    },
+    {
+     "id": "c",
+     "text": "C"
+    },
+    {
+     "id": "d",
+     "text": "D"
+    }
+   ],
+   "answer": [
+    "a",
+    "b"
+   ],
+   "scoring": "partial"
+  },
+  "cases": [
+   {
+    "response": [
+     "a",
+     "b"
+    ],
+    "complete": true,
+    "correct": true,
+    "earned": 4
+   },
+   {
+    "response": [
+     "a"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 2
+   },
+   {
+    "response": [
+     "a",
+     "c"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": [
+     "a",
+     "b",
+     "c"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 2
+   },
+   {
+    "response": [
+     "c",
+     "d"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "multiple select partial, no wrong options",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "multiple_select",
+   "options": [
+    {
+     "id": "a",
+     "text": "A",
+     "feedback": "FA"
+    },
+    {
+     "id": "b",
+     "text": "B",
+     "feedback": "FB"
+    }
+   ],
+   "answer": [
+    "a",
+    "b"
+   ],
+   "scoring": "partial"
+  },
+  "cases": [
+   {
+    "response": [
+     "a"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0.5
+   }
+  ]
+ },
+ {
+  "name": "multiple select thirds are not rounded",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "multiple_select",
+   "options": [
+    {
+     "id": "a",
+     "text": "A",
+     "feedback": "FA"
+    },
+    {
+     "id": "b",
+     "text": "B",
+     "feedback": "FB"
+    },
+    {
+     "id": "c",
+     "text": "C"
+    },
+    {
+     "id": "d",
+     "text": "D"
+    }
+   ],
+   "answer": [
+    "a",
+    "b",
+    "c"
+   ],
+   "scoring": "partial"
+  },
+  "cases": [
+   {
+    "response": [
+     "a"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0.3333333333333333
+   }
+  ]
+ },
+ {
+  "name": "true or false",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "true_false",
+   "answer": false
+  },
+  "cases": [
+   {
+    "response": false,
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "false",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": true,
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": "true",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": null,
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "numeric exact",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "numeric",
+   "answer": 0.3
+  },
+  "cases": [
+   {
+    "response": 0.3,
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "0.30",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": ".3",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "3e-1",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": 0.30000000000000004,
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": "abc",
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   },
+   {
+    "response": "",
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   },
+   {
+    "response": "1e999",
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   },
+   {
+    "response": "0.3 kg",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "numeric absolute shorthand",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "numeric",
+   "answer": 0.3,
+   "tolerance": 0.1
+  },
+  "cases": [
+   {
+    "response": 0.4,
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": 0.2,
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": 0.41,
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "numeric absolute or relative",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "numeric",
+   "answer": -200,
+   "tolerance": {
+    "absolute": 1,
+    "relative": 0.01
+   }
+  },
+  "cases": [
+   {
+    "response": -202,
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": -198,
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": -202.1,
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": 200,
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "numeric relative",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "numeric",
+   "answer": 6.02e+23,
+   "tolerance": {
+    "relative": 0.01
+   }
+  },
+  "cases": [
+   {
+    "response": "6.0e23",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "6.02e23",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "6.2e23",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "numeric unit",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "numeric",
+   "answer": 5,
+   "unit": "m/s"
+  },
+  "cases": [
+   {
+    "response": "5 m/s",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "5m/s",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": 5,
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "5 M/s",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": "5 km/h",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "short answer defaults",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "short_answer",
+   "answer": "Café X"
+  },
+  "cases": [
+   {
+    "response": "  café x ",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "cafe x",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": "café  x",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": "  ",
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "short answer list",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "short_answer",
+   "answers": [
+    "MCF",
+    "Modular Curriculum Format"
+   ]
+  },
+  "cases": [
+   {
+    "response": "mcf",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "modular curriculum format",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "other",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "short answer strict",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "short_answer",
+   "answer": "pH",
+   "normalization": {
+    "trim": false,
+    "case_sensitive": true,
+    "collapse_whitespace": true,
+    "unicode": "none"
+   }
+  },
+  "cases": [
+   {
+    "response": "pH",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": "PH",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": " pH",
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "short answer collapse and compatibility",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "short_answer",
+   "answer": "x2 y",
+   "normalization": {
+    "collapse_whitespace": true,
+    "unicode": "NFKC"
+   }
+  },
+  "cases": [
+   {
+    "response": "x² \n y",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   }
+  ]
+ },
+ {
+  "name": "short answer full case folding",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "short_answer",
+   "answer": "Straße"
+  },
+  "cases": [
+   {
+    "response": "STRASSE",
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   }
+  ]
+ },
+ {
+  "name": "matching exact",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "matching",
+   "premises": [
+    {
+     "id": "p1",
+     "text": "1",
+     "feedback": "F1"
+    },
+    {
+     "id": "p2",
+     "text": "2"
+    },
+    {
+     "id": "p3",
+     "text": "3"
+    }
+   ],
+   "responses": [
+    {
+     "id": "r1",
+     "text": "1"
+    },
+    {
+     "id": "r2",
+     "text": "2",
+     "feedback": "G2"
+    },
+    {
+     "id": "r3",
+     "text": "3"
+    },
+    {
+     "id": "r4",
+     "text": "4"
+    }
+   ],
+   "answer": {
+    "p1": "r1",
+    "p2": "r2",
+    "p3": "r3"
+   }
+  },
+  "cases": [
+   {
+    "response": {
+     "p1": "r1",
+     "p2": "r2",
+     "p3": "r3"
+    },
+    "complete": true,
+    "correct": true,
+    "earned": 1,
+    "extra": {
+     "feedback": [
+      "premise/p1",
+      "response/r2"
+     ]
+    }
+   },
+   {
+    "response": {
+     "p1": "r1",
+     "p2": "r2",
+     "p3": "r4"
+    },
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": {
+     "p1": "r1"
+    },
+    "complete": false,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": {
+     "p1": ""
+    },
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   },
+   {
+    "response": null,
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "matching partial",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 3,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "matching",
+   "premises": [
+    {
+     "id": "p1",
+     "text": "1",
+     "feedback": "F1"
+    },
+    {
+     "id": "p2",
+     "text": "2"
+    },
+    {
+     "id": "p3",
+     "text": "3"
+    }
+   ],
+   "responses": [
+    {
+     "id": "r1",
+     "text": "1"
+    },
+    {
+     "id": "r2",
+     "text": "2",
+     "feedback": "G2"
+    },
+    {
+     "id": "r3",
+     "text": "3"
+    },
+    {
+     "id": "r4",
+     "text": "4"
+    }
+   ],
+   "answer": {
+    "p1": "r1",
+    "p2": "r2",
+    "p3": "r3"
+   },
+   "scoring": "partial"
+  },
+  "cases": [
+   {
+    "response": {
+     "p1": "r1",
+     "p2": "r2",
+     "p3": "r3"
+    },
+    "complete": true,
+    "correct": true,
+    "earned": 3
+   },
+   {
+    "response": {
+     "p1": "r1",
+     "p2": "r2",
+     "p3": "r4"
+    },
+    "complete": true,
+    "correct": false,
+    "earned": 2
+   },
+   {
+    "response": {
+     "p1": "r1",
+     "p2": ""
+    },
+    "complete": false,
+    "correct": false,
+    "earned": 1
+   },
+   {
+    "response": {
+     "p1": "r1",
+     "p2": "r1"
+    },
+    "complete": false,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "matching reuse",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "matching",
+   "premises": [
+    {
+     "id": "p1",
+     "text": "1",
+     "feedback": "F1"
+    },
+    {
+     "id": "p2",
+     "text": "2"
+    }
+   ],
+   "responses": [
+    {
+     "id": "r1",
+     "text": "1"
+    },
+    {
+     "id": "r2",
+     "text": "2",
+     "feedback": "G2"
+    }
+   ],
+   "answer": {
+    "p1": "r1",
+    "p2": "r1"
+   },
+   "reuse_responses": true
+  },
+  "cases": [
+   {
+    "response": {
+     "p1": "r1",
+     "p2": "r1"
+    },
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   }
+  ]
+ },
+ {
+  "name": "ordering exact",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "ordering",
+   "items": [
+    {
+     "id": "a",
+     "text": "a"
+    },
+    {
+     "id": "b",
+     "text": "b"
+    },
+    {
+     "id": "c",
+     "text": "c"
+    },
+    {
+     "id": "d",
+     "text": "d"
+    }
+   ],
+   "answer": [
+    "d",
+    "c",
+    "b",
+    "a"
+   ]
+  },
+  "cases": [
+   {
+    "response": [
+     "d",
+     "c",
+     "b",
+     "a"
+    ],
+    "complete": true,
+    "correct": true,
+    "earned": 1
+   },
+   {
+    "response": [
+     "d",
+     "c",
+     "a",
+     "b"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   },
+   {
+    "response": null,
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "ordering partial",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 2,
+   "required": true,
+   "evaluation": "automatic",
+   "type": "ordering",
+   "items": [
+    {
+     "id": "a",
+     "text": "a"
+    },
+    {
+     "id": "b",
+     "text": "b"
+    },
+    {
+     "id": "c",
+     "text": "c"
+    },
+    {
+     "id": "d",
+     "text": "d"
+    }
+   ],
+   "answer": [
+    "d",
+    "c",
+    "b",
+    "a"
+   ],
+   "scoring": "partial"
+  },
+  "cases": [
+   {
+    "response": [
+     "d",
+     "c",
+     "a",
+     "b"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 1
+   },
+   {
+    "response": [
+     "a",
+     "b",
+     "c",
+     "d"
+    ],
+    "complete": true,
+    "correct": false,
+    "earned": 0
+   }
+  ]
+ },
+ {
+  "name": "open response counts",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 2,
+   "required": true,
+   "evaluation": "completion",
+   "type": "open_response",
+   "minimum_words": 4,
+   "minimum_sentences": 2,
+   "keywords": [
+    "Force",
+    "unit vector",
+    "force"
+   ],
+   "minimum_keywords": 2
+  },
+  "cases": [
+   {
+    "response": "A **force** has a unit-vector. Yes!",
+    "complete": true,
+    "correct": null,
+    "earned": 2,
+    "extra": {
+     "words": 7,
+     "sentences": 2,
+     "keywords": 2
+    }
+   },
+   {
+    "response": "A force. No unit",
+    "complete": false,
+    "correct": null,
+    "earned": 0,
+    "extra": {
+     "words": 4,
+     "sentences": 1,
+     "keywords": 1
+    }
+   },
+   {
+    "response": "",
+    "complete": false,
+    "correct": null,
+    "earned": 0,
+    "extra": {
+     "words": 0,
+     "sentences": 0,
+     "keywords": 0
+    }
+   }
+  ]
+ },
+ {
+  "name": "counting rules",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "completion",
+   "type": "open_response",
+   "minimum_words": 1
+  },
+  "cases": [
+   {
+    "response": "Wait... what?! Really",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "sentences": 2
+    }
+   },
+   {
+    "response": "don't stop at 3.14",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 6,
+     "sentences": 1
+    }
+   },
+   {
+    "response": "*** ... !!!",
+    "complete": false,
+    "correct": null,
+    "earned": 0,
+    "extra": {
+     "words": 0,
+     "sentences": 0
+    }
+   },
+   {
+    "response": "# Title\n> quoted `code`",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "sentences": 0
+    }
+   },
+   {
+    "response": "a = b",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "sentences": 0
+    }
+   }
+  ]
+ },
+ {
+  "name": "all keywords by default",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "completion",
+   "type": "open_response",
+   "keywords": [
+    "Énergie",
+    "STRASSE"
+   ]
+  },
+  "cases": [
+   {
+    "response": "éNERGIE et straße",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "keywords": 2
+    }
+   },
+   {
+    "response": "énergie",
+    "complete": false,
+    "correct": null,
+    "earned": 0,
+    "extra": {
+     "words": 1,
+     "keywords": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "manual essay",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "manual",
+   "type": "essay",
+   "minimum_words": 2
+  },
+  "cases": [
+   {
+    "response": "One two.",
+    "complete": true,
+    "correct": null,
+    "earned": null,
+    "extra": {
+     "words": 2,
+     "sentences": 1
+    }
+   },
+   {
+    "response": "One.",
+    "complete": false,
+    "correct": null,
+    "earned": null,
+    "extra": {
+     "words": 1,
+     "sentences": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "ungraded response",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "ungraded",
+   "type": "open_response"
+  },
+  "cases": [
+   {
+    "response": "Anything",
+    "complete": true,
+    "correct": null,
+    "earned": null,
+    "extra": {
+     "words": 1
+    }
+   }
+  ]
+ }
+]

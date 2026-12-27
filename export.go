@@ -156,8 +156,36 @@ type exportPage struct {
 type lessonView struct {
 	Lesson         *Lesson
 	Anchor         string
+	Completion     *completionView
 	Activities     []activityView
 	Previous, Next *link
+}
+
+type completionView struct {
+	All, Any     []*completionView
+	Title        string
+	Href         string
+	Requirement  string
+	MinimumScore *float64
+}
+
+func describeCompletion(lesson *Lesson, anchor string, c Completion) *completionView {
+	view := &completionView{Requirement: c.Requirement, MinimumScore: c.MinimumScore, Title: "a question", Href: "#" + anchor + "." + c.Question}
+	for _, part := range c.All {
+		view.All = append(view.All, describeCompletion(lesson, anchor, part))
+	}
+	for _, part := range c.Any {
+		view.Any = append(view.Any, describeCompletion(lesson, anchor, part))
+	}
+	if c.Activity != "" {
+		view.Title, view.Href = c.Activity, "#"+anchor+"."+c.Activity
+		for _, a := range lesson.Activities {
+			if a.ID == c.Activity {
+				view.Title = firstText(a.Title, strings.ToUpper(a.Type[:1])+a.Type[1:])
+			}
+		}
+	}
+	return view
 }
 
 type activityView struct {
@@ -397,13 +425,20 @@ func newFeedbackView(kind string, entry any) feedbackView {
 	return feedbackView{}
 }
 
+func plural(n int, word string) string {
+	if n != 1 {
+		word += "s"
+	}
+	return fmt.Sprintf("%d %s", n, word)
+}
+
 func requirementsText(q *Question) string {
 	var parts []string
 	if q.MinimumWords > 0 {
-		parts = append(parts, fmt.Sprintf("at least %d words", q.MinimumWords))
+		parts = append(parts, "at least "+plural(q.MinimumWords, "word"))
 	}
 	if q.MinimumSentences > 0 {
-		parts = append(parts, fmt.Sprintf("at least %d sentences", q.MinimumSentences))
+		parts = append(parts, "at least "+plural(q.MinimumSentences, "sentence"))
 	}
 	if len(q.Keywords) > 0 {
 		text := "these keywords: "
@@ -643,6 +678,9 @@ func firstText(values ...string) string {
 func (e *exporter) lesson(i int) *lessonView {
 	lesson := e.sources[i]
 	view := &lessonView{Lesson: lesson, Anchor: e.lessons[i].Anchor}
+	if lesson.Completion != nil {
+		view.Completion = describeCompletion(lesson, view.Anchor, *lesson.Completion)
+	}
 	if i > 0 {
 		view.Previous = e.lessons[i-1]
 	}

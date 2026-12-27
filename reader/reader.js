@@ -29,6 +29,11 @@
     }
   }
 
+  const menu = document.querySelector(".menu");
+  const narrow = matchMedia("(max-width: 48rem)");
+  menu.open = !narrow.matches;
+  narrow.addEventListener("change", () => (menu.open = !narrow.matches));
+
   // Navigation of a one-file export: one section at a time, chosen by the hash.
   const sections = all("[data-section]");
   function show() {
@@ -36,6 +41,7 @@
     const current = target?.closest("[data-section]") ?? sections[0];
     for (const section of sections) section.hidden = section !== current;
     renderMath(current);
+    if (narrow.matches) menu.open = false;
     for (const link of all("nav a")) {
       if (link.hash === "#" + current.id) link.setAttribute("aria-current", "page");
       else if (document.body.dataset.form === "single") link.removeAttribute("aria-current");
