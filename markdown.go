@@ -198,9 +198,18 @@ type reference struct {
 	media  bool // an image, audio or video rather than a link
 }
 
-// maxDelimiters bounds the bracket and emphasis characters in one run of lines
-// without a blank line. Markdown parsing takes time quadratic in their number.
-const maxDelimiters = 5000
+// Bounds on work that Markdown lets a short text ask for.
+const (
+	// maxDelimiters bounds the bracket and emphasis characters in one run of
+	// lines without a blank line. Parsing takes time quadratic in their number.
+	maxDelimiters = 5000
+	// maxTableCells bounds one table. Every row gets as many cells as the
+	// header, however short its line is.
+	maxTableCells = 500_000
+	// minExpansion is what repeated link definitions may always expand to, as
+	// in the CommonMark reference implementation.
+	minExpansion = 100_000
+)
 
 // tooComplex says why rich text is refused before parsing, or returns "". The
 // text has its math removed, so TeX does not count.
@@ -208,17 +217,25 @@ func tooComplex(text string, limit int) string {
 	if len(text) > limit {
 		return fmt.Sprintf("the text is longer than %d bytes", limit)
 	}
-	count, blank := 0, true
+	delimiters, lines, pipes, widest, blank := 0, 0, 0, 0, true
 	for i := 0; i < len(text); i++ {
 		switch text[i] {
 		case '[', ']', '*', '_', '~':
-			if count++; count > maxDelimiters {
+			if delimiters++; delimiters > maxDelimiters {
 				return fmt.Sprintf("one paragraph has more than %d Markdown delimiters", maxDelimiters)
 			}
 			blank = false
+		case '|':
+			pipes++
+			blank = false
 		case '\n':
+			lines++
+			widest = max(widest, pipes)
+			pipes = 0
 			if blank {
-				count = 0
+				delimiters, lines, widest = 0, 0, 0
+			} else if widest*lines > maxTableCells {
+				return fmt.Sprintf("one table has more than %d cells", maxTableCells)
 			}
 			blank = true
 		case ' ', '\t':
@@ -229,14 +246,42 @@ func tooComplex(text string, limit int) string {
 	return ""
 }
 
-// references lists the link and media targets in text returned by protectMath.
-func references(protected string) []reference {
-	if !strings.Contains(protected, "[") {
-		return nil
+// parseMarkdown parses text returned by protectMath. The problem says why the
+// text is refused, or is "".
+func parseMarkdown(protected string, limit int) (document ast.Node, data []byte, problem string) {
+	if problem := tooComplex(protected, limit); problem != "" {
+		return nil, nil, problem
 	}
-	data := []byte(protected)
-	var found []reference
-	document := markdown.Parser().Parse(text.NewReader(data))
+	data = []byte(protected)
+	document = markdown.Parser().Parse(text.NewReader(data))
+	// Every use of a link definition repeats its target and title.
+	expanded := 0
+	_ = ast.Walk(document, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if entering {
+			switch n := n.(type) {
+			case *ast.Image:
+				expanded += len(n.Destination) + len(n.Title)
+			case *ast.Link:
+				expanded += len(n.Destination) + len(n.Title)
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	if expanded > max(len(data), minExpansion) {
+		return nil, nil, fmt.Sprintf("the link definitions expand to %d bytes", expanded)
+	}
+	return document, data, ""
+}
+
+// references lists the link and media targets in text returned by protectMath.
+func references(protected string, limit int) (found []reference, problem string) {
+	if !strings.Contains(protected, "[") {
+		return nil, tooComplex(protected, limit)
+	}
+	document, data, problem := parseMarkdown(protected, limit)
+	if problem != "" {
+		return nil, problem
+	}
 	_ = ast.Walk(document, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
@@ -249,7 +294,7 @@ func references(protected string) []reference {
 		}
 		return ast.WalkContinue, nil
 	})
-	return found
+	return found, ""
 }
 
 // mediaKind recognises @[audio](...) and @[video](...), which CommonMark parses
@@ -322,11 +367,12 @@ func (p *parser) richReferences(source, file, object string, line, column int) {
 		return
 	}
 	protected := protectMath(source).text
-	if problem := tooComplex(protected, p.limits.RichTextBytes); problem != "" {
+	found, problem := references(protected, p.limits.RichTextBytes)
+	if problem != "" {
 		p.reportAt("MCF_SECURITY_POLICY_REJECTED", file, line, column, object, "%s", problem)
 		return
 	}
-	for _, r := range references(protected) {
+	for _, r := range found {
 		code, problem := p.checkReference(r, file)
 		if code == "" {
 			continue
@@ -351,7 +397,7 @@ func (p *parser) checkReference(r reference, file string) (code, problem string)
 	}
 	switch s := scheme(target); {
 	case s == "":
-	case s == "asset" && p.edition.version != "1.0":
+	case s == "asset" && !p.edition.legacy:
 		if !p.assets[target[len("asset:"):]] {
 			return "MCF_ASSET_REFERENCE_UNRESOLVED", "no asset with this ID is declared"
 		}

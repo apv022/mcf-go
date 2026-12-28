@@ -3,6 +3,7 @@ package mcf
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/big"
 	"regexp"
@@ -27,7 +28,8 @@ type Evaluation struct {
 	Correct *bool `json:"correct"`
 
 	// Earned is nil when the points depend on a person or the question is
-	// ungraded. A completion question earns all its points when complete.
+	// ungraded. A completion question earns all its points when complete, but
+	// ScoreActivity does not add them to a score.
 	Earned    *float64 `json:"earned"`
 	Available float64  `json:"available"`
 
@@ -136,18 +138,22 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 		}
 		result.Complete = true
 		answer := stringList(q.Answer)
+		options, selected := map[string]bool{}, setOf(ids)
+		for _, option := range q.Options {
+			options[option.ID] = true
+		}
 		for _, id := range ids {
-			if !slices.ContainsFunc(q.Options, func(o Option) bool { return o.ID == id }) {
+			if !options[id] {
 				return unknown(id)
 			}
 		}
-		right, wrong := 0, 0
+		right, wrong, correct := 0, 0, setOf(answer)
 		for _, option := range q.Options {
-			if !slices.Contains(ids, option.ID) {
+			if !selected[option.ID] {
 				continue
 			}
 			result.addFeedback("option", option.ID, option.Feedback)
-			if slices.Contains(answer, option.ID) {
+			if correct[option.ID] {
 				right++
 			} else {
 				wrong++
@@ -183,12 +189,11 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 		if response == nil {
 			break
 		}
-		value, unit, ok := numericResponse(response)
-		if !ok {
-			var text string
-			if json.Unmarshal(response, &text) == nil {
-				break // the learner typed something that is not a number
-			}
+		value, unit, err := numericResponse(response, strings.TrimSpace(q.Unit))
+		if errors.Is(err, errNotNumber) {
+			break // the learner typed something that is not a number, or nothing
+		}
+		if err != nil {
 			return bad("a number, optionally with a unit")
 		}
 		result.Complete = true
@@ -216,6 +221,10 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 			return bad("an object from premise IDs to response IDs")
 		}
 		answer := stringMap(q.Answer)
+		responses := map[string]bool{}
+		for _, item := range q.Responses {
+			responses[item.ID] = true
+		}
 		reused, used := false, map[string]bool{}
 		for _, premise := range sortedKeys(matches) {
 			chosen := matches[premise]
@@ -226,7 +235,7 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 				delete(matches, premise)
 				continue
 			}
-			if !slices.ContainsFunc(q.Responses, func(i Item) bool { return i.ID == chosen }) {
+			if !responses[chosen] {
 				return unknown(chosen)
 			}
 			reused = reused || used[chosen]
@@ -264,12 +273,16 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 		if len(ids) == 0 {
 			break
 		}
+		items := map[string]*Item{}
+		for i := range q.Items {
+			items[q.Items[i].ID] = &q.Items[i]
+		}
 		for _, id := range ids {
-			at := slices.IndexFunc(q.Items, func(i Item) bool { return i.ID == id })
-			if at < 0 {
+			item := items[id]
+			if item == nil {
 				return unknown(id)
 			}
-			result.addFeedback("item", id, q.Items[at].Feedback)
+			result.addFeedback("item", id, item.Feedback)
 		}
 		answer := stringList(q.Answer)
 		result.Complete = len(ids) == len(answer)
@@ -321,6 +334,14 @@ func idList(response json.RawMessage) ([]string, error) {
 	return ids, nil
 }
 
+func setOf(ids []string) map[string]bool {
+	set := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		set[id] = true
+	}
+	return set
+}
+
 func stringList(value any) []string {
 	switch value := value.(type) {
 	case []string:
@@ -355,32 +376,56 @@ func stringMap(value any) map[string]string {
 
 var numberPrefix = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?`)
 
-func numericResponse(response json.RawMessage) (value float64, unit string, ok bool) {
-	if json.Unmarshal(response, &value) == nil {
-		return value, "", true
-	}
-	var text string
-	if json.Unmarshal(response, &text) == nil {
-		text = strings.TrimSpace(text)
-		number := numberPrefix.FindString(text)
-		value, err := strconv.ParseFloat(number, 64)
-		return value, strings.TrimSpace(text[len(number):]), err == nil
+// errNotNumber marks a well-formed response that holds no number.
+var errNotNumber = errors.New("not a number")
+
+// numericResponse reads the forms listed at Evaluate. A unit in its own field
+// is ignored when the question has none, because there is nothing it could
+// contradict; text after a typed number is not, because "5 or 6" is no answer.
+func numericResponse(response json.RawMessage, expectedUnit string) (value float64, unit string, err error) {
+	if response[0] != '{' {
+		return typedNumber(response)
 	}
 	var pair struct {
 		Value json.RawMessage `json:"value"`
 		Unit  string          `json:"unit"`
 	}
-	if json.Unmarshal(response, &pair) != nil || len(pair.Value) == 0 || pair.Value[0] == '{' {
-		return 0, "", false
+	if err := json.Unmarshal(response, &pair); err != nil {
+		return 0, "", err
 	}
-	value, unit, ok = numericResponse(pair.Value)
-	if pair.Unit = strings.TrimSpace(pair.Unit); pair.Unit != "" {
+	if len(pair.Value) == 0 {
+		return 0, "", errors.New("the value is missing")
+	}
+	if value, unit, err = typedNumber(pair.Value); err != nil {
+		return 0, "", err
+	}
+	if pair.Unit = strings.TrimSpace(pair.Unit); pair.Unit != "" && expectedUnit != "" {
 		if unit != "" && unit != pair.Unit {
-			return 0, "", false
+			return 0, "", errors.New("two different units")
 		}
 		unit = pair.Unit
 	}
-	return value, unit, ok
+	return value, unit, nil
+}
+
+// typedNumber reads a JSON number, or a string that begins with one.
+func typedNumber(response json.RawMessage) (value float64, unit string, err error) {
+	if string(response) == "null" {
+		return 0, "", errNotNumber
+	}
+	if response[0] != '"' {
+		return value, "", json.Unmarshal(response, &value)
+	}
+	var text string
+	if err := json.Unmarshal(response, &text); err != nil {
+		return 0, "", err
+	}
+	text = strings.TrimSpace(text)
+	number := numberPrefix.FindString(text)
+	if value, err = strconv.ParseFloat(number, 64); err != nil {
+		return 0, "", errNotNumber
+	}
+	return value, strings.TrimSpace(text[len(number):]), nil
 }
 
 // withinTolerance applies MCF 1.1 section 14.4. The arithmetic is exact on the
@@ -445,12 +490,14 @@ func (q *Question) normalize(s string) string {
 
 var whitespace = regexp.MustCompile(`[\s\p{Z}\x{85}]+`)
 
-// markdownSyntax lists the characters replaced by spaces before counting. The
-// full stop and exclamation mark stay because they end sentences.
-const markdownSyntax = "\\`*_{}[]()#+-<>|~"
+// markdownSyntax lists the characters replaced by spaces before counting. MCF
+// 1.1 does not name them; this is the list that the 1.2 candidate gives for the
+// same algorithm.
+const markdownSyntax = "\\`*_~#>[]()|"
 
 // countText fills the counts and decides completion for written responses.
 func (e *Evaluation) countText(q *Question, text string) {
+	written := strings.TrimSpace(text) != ""
 	text = strings.Map(func(r rune) rune {
 		if strings.ContainsRune(markdownSyntax, r) {
 			return ' '
@@ -464,7 +511,7 @@ func (e *Evaluation) countText(q *Question, text string) {
 		if i < 0 {
 			break
 		}
-		if len(splitWords(text[:i])) > 0 {
+		if strings.TrimSpace(text[:i]) != "" {
 			e.Sentences++
 		}
 		text = text[i+1:]
@@ -482,7 +529,7 @@ func (e *Evaluation) countText(q *Question, text string) {
 	if needed == 0 {
 		needed = len(q.Keywords)
 	}
-	e.Complete = len(words) > 0 && e.Words >= q.MinimumWords && e.Sentences >= q.MinimumSentences && e.Keywords >= needed
+	e.Complete = written && e.Words >= q.MinimumWords && e.Sentences >= q.MinimumSentences && e.Keywords >= needed
 }
 
 // splitWords returns the case-folded words of s.
@@ -532,7 +579,8 @@ type Score struct {
 // them up (MCF 1.1 section 15). Responses are looked up by Question.Key and
 // then by ID. Manual holds the points a person gave, by the same names.
 //
-// Every question of the activity counts. When a reader delivered only a pool of
+// Automatic and manual questions count, whether required or not. Completion and
+// ungraded questions have an entry in Questions but add no points. When a reader delivered only a pool of
 // them, pass a copy of the activity that holds just those questions.
 func ScoreActivity(a *Activity, responses map[string]json.RawMessage, manual map[string]float64) (Score, error) {
 	score := Score{Questions: map[string]Evaluation{}}
@@ -561,8 +609,8 @@ func ScoreActivity(a *Activity, responses map[string]json.RawMessage, manual map
 			}
 		}
 		score.Questions[q.Key()] = result
-		if result.Mode == EvaluationUngraded {
-			continue
+		if result.Mode == EvaluationUngraded || result.Mode == EvaluationCompletion {
+			continue // these say nothing about correctness
 		}
 		score.Available += q.Points
 		if result.Earned != nil {

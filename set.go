@@ -1,60 +1,84 @@
 package mcf
 
-import "slices"
+// member is one package of a closed set with the parser that read it, which
+// knows where things are and under what name to report them.
+type member struct {
+	pkg *Package
+	p   *parser
+}
+
+// questionBank finds the questions of one bank package by ID.
+type questionBank map[string]*Question
 
 // resolveSet checks a closed package set and copies referenced bank questions
 // into the activities that use them. set[0] is the package being parsed.
-func resolveSet(set []*Package, diags *collector) {
-	report := func(code, file, object, message string) {
-		diags.add(Diagnostic{Code: code, File: file, ObjectID: object, Message: message})
-	}
-	for i, pkg := range set {
-		for _, other := range set[:i] {
-			if other.ID == pkg.ID && other.Version == pkg.Version {
-				report("MCF_PACKAGE_ID_COLLISION", manifestFile, pkg.ID, "two packages in the set have the ID "+pkg.ID+" and version "+quoteVersion(pkg.Version))
-				return
-			}
+func resolveSet(set []member) {
+	type identity struct{ id, version string }
+	byIdentity := map[identity]*Package{}
+	byID := map[string]*Package{} // first with this ID
+	bankByID := map[string]*Package{}
+	for _, m := range set {
+		key := identity{m.pkg.ID, m.pkg.Version}
+		if byIdentity[key] != nil {
+			m.p.reportAt("MCF_PACKAGE_ID_COLLISION", manifestFile, m.p.idAt.line, m.p.idAt.column, m.pkg.ID,
+				"two packages in the set have the ID %s and version %s", m.pkg.ID, quoteVersion(m.pkg.Version))
+			return
+		}
+		byIdentity[key] = m.pkg
+		if byID[m.pkg.ID] == nil {
+			byID[m.pkg.ID] = m.pkg
+		}
+		if m.pkg.Kind == KindQuestionBank && bankByID[m.pkg.ID] == nil {
+			bankByID[m.pkg.ID] = m.pkg
 		}
 	}
-	for _, pkg := range set {
-		banks := map[string]*Package{}
-		for _, relationship := range pkg.Relationships {
+	questions := map[*Package]questionBank{}
+	for _, m := range set {
+		required := map[string]*Package{}
+		for i, relationship := range m.pkg.Relationships {
 			if relationship.Type != "requires" {
 				continue
 			}
-			at := slices.IndexFunc(set, func(p *Package) bool {
-				return p.ID == relationship.Package && (relationship.Version == "" || relationship.Version == p.Version)
-			})
-			if at < 0 {
-				message := "required package " + relationship.Package
+			found := byIdentity[identity{relationship.Package, relationship.Version}]
+			if relationship.Version == "" {
+				found = byID[relationship.Package]
+			}
+			if found == nil {
+				wanted := relationship.Package
 				if relationship.Version != "" {
-					message += " version " + quoteVersion(relationship.Version)
+					wanted += " version " + quoteVersion(relationship.Version)
 				}
-				report("MCF_RELATIONSHIP_UNRESOLVED", manifestFile, pkg.ID, message+" is not in the package set")
-			} else if banks[relationship.Package] == nil {
-				banks[relationship.Package] = set[at]
+				at := m.p.relationshipsAt[i]
+				m.p.reportAt("MCF_RELATIONSHIP_UNRESOLVED", manifestFile, at.line, at.column, m.pkg.ID, "required package %s is not in the package set", wanted)
+			} else if required[relationship.Package] == nil {
+				required[relationship.Package] = found
 			}
 		}
-		for _, lesson := range pkg.AllLessons() {
+		for _, lesson := range m.pkg.AllLessons() {
 			for i := range lesson.Activities {
 				activity := &lesson.Activities[i]
-				for _, reference := range activity.QuestionReferences {
-					bank := banks[reference.Bank]
+				for j := range activity.QuestionReferences {
+					reference := &activity.QuestionReferences[j]
+					bank := required[reference.Bank]
 					if bank == nil {
-						if at := slices.IndexFunc(set, func(p *Package) bool { return p.ID == reference.Bank && p.Kind == KindQuestionBank }); at >= 0 {
-							bank = set[at]
+						bank = bankByID[reference.Bank]
+					}
+					if bank != nil && questions[bank] == nil {
+						questions[bank] = questionBank{}
+						for k := range bank.Questions {
+							questions[bank][bank.Questions[k].ID] = &bank.Questions[k]
 						}
 					}
-					found := -1
-					if bank != nil {
-						found = slices.IndexFunc(bank.Questions, func(q Question) bool { return q.ID == reference.Question })
-					}
-					if found < 0 {
-						report("MCF_QUESTION_BANK_REFERENCE_UNRESOLVED", lesson.Source, activity.ID, "question "+reference.Question+" of bank "+reference.Bank+" is not in the package set")
+					found := questions[bank][reference.Question]
+					if found == nil {
+						at := m.p.referencesAt[referenceKey{lesson.Source, activity.ID, j}]
+						m.p.reportAt("MCF_QUESTION_BANK_REFERENCE_UNRESOLVED", lesson.Source, at.line, at.column, activity.ID,
+							"question %s of bank %s is not in the package set", reference.Question, reference.Bank)
 						continue
 					}
-					question := bank.Questions[found]
-					question.SourceReference = &reference
+					question := *found
+					source := *reference
+					question.SourceReference = &source
 					activity.Questions = append(activity.Questions, question)
 				}
 			}
@@ -64,18 +88,20 @@ func resolveSet(set []*Package, diags *collector) {
 
 // reportUnresolved tells the caller what a single-package run could not check.
 // MCF 1.1 section 7 lets this be unavailable rather than invalid.
-func reportUnresolved(pkg *Package, diags *collector) {
-	for _, relationship := range pkg.Relationships {
+func reportUnresolved(m member) {
+	const unavailable = "MCF_REMOTE_RESOURCE_UNAVAILABLE"
+	for i, relationship := range m.pkg.Relationships {
 		if relationship.Type == "requires" {
-			diags.add(Diagnostic{Code: "MCF_REMOTE_RESOURCE_UNAVAILABLE", File: manifestFile, ObjectID: pkg.ID,
-				Message: "required package " + relationship.Package + " was not supplied, so it was not checked"})
+			at := m.p.relationshipsAt[i]
+			m.p.reportAt(unavailable, manifestFile, at.line, at.column, m.pkg.ID, "required package %s was not supplied, so it was not checked", relationship.Package)
 		}
 	}
-	for _, lesson := range pkg.AllLessons() {
+	for _, lesson := range m.pkg.AllLessons() {
 		for _, activity := range lesson.Activities {
-			for _, reference := range activity.QuestionReferences {
-				diags.add(Diagnostic{Code: "MCF_REMOTE_RESOURCE_UNAVAILABLE", File: lesson.Source, ObjectID: activity.ID,
-					Message: "question " + reference.Question + " of bank " + reference.Bank + " was not resolved because no package set was given"})
+			for i, reference := range activity.QuestionReferences {
+				at := m.p.referencesAt[referenceKey{lesson.Source, activity.ID, i}]
+				m.p.reportAt(unavailable, lesson.Source, at.line, at.column, activity.ID,
+					"question %s of bank %s was not resolved because no package set was given", reference.Question, reference.Bank)
 			}
 		}
 	}

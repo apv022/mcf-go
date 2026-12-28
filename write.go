@@ -37,6 +37,10 @@ import (
 // WriteSource checks only that the text can be read back. Call Parse on the
 // result to validate it.
 func WriteSource(p *Package) (map[string][]byte, error) {
+	edition := editions[p.MCF]
+	if edition == nil {
+		return nil, fmt.Errorf("mcf: MCF version %q is not supported", p.MCF)
+	}
 	out := map[string][]byte{}
 	add := func(file string, data []byte) error {
 		if problem := pathProblem(file); problem != "" {
@@ -52,7 +56,7 @@ func WriteSource(p *Package) (map[string][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.MCF == "1.0" { // which has only courses and no kind field
+	if edition.legacy { // which has only courses and no kind field
 		manifest.remove("kind")
 	}
 	sources := func(list []string) *node {
@@ -105,7 +109,7 @@ func WriteSource(p *Package) (map[string][]byte, error) {
 		}
 		questions := &node{kind: kindList}
 		for i := range p.Questions {
-			q, err := questionFields(&p.Questions[i], p.MCF)
+			q, err := questionFields(&p.Questions[i], edition)
 			if err != nil {
 				return nil, err
 			}
@@ -117,7 +121,7 @@ func WriteSource(p *Package) (map[string][]byte, error) {
 		}
 	}
 	for _, lesson := range p.AllLessons() {
-		data, err := writeLesson(lesson, p.MCF)
+		data, err := writeLesson(lesson, edition)
 		if err != nil {
 			return nil, err
 		}
@@ -128,18 +132,18 @@ func WriteSource(p *Package) (map[string][]byte, error) {
 	return out, add(manifestFile, formatYAML(manifest))
 }
 
-func questionFields(q *Question, version string) (*node, error) {
+func questionFields(q *Question, edition *edition) (*node, error) {
 	fields, err := fieldsOf(q, "source_reference")
 	if err != nil {
 		return nil, err
 	}
-	if version == "1.0" {
+	if edition.legacy {
 		fields.remove("evaluation")
 	}
 	return fields, nil
 }
 
-func writeLesson(lesson *Lesson, version string) ([]byte, error) {
+func writeLesson(lesson *Lesson, edition *edition) ([]byte, error) {
 	front, err := fieldsOf(lesson, "source", "activities")
 	if err != nil {
 		return nil, err
@@ -154,7 +158,7 @@ func writeLesson(lesson *Lesson, version string) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		body, err := activityBody(a, version)
+		body, err := activityBody(a, edition)
 		if err != nil {
 			return nil, fmt.Errorf("mcf: %s: activity %s: %w", lesson.Source, a.ID, err)
 		}
@@ -177,7 +181,7 @@ func writeLesson(lesson *Lesson, version string) ([]byte, error) {
 }
 
 // activityBody replaces the placeholders in Content with question fences.
-func activityBody(a *Activity, version string) (string, error) {
+func activityBody(a *Activity, edition *edition) (string, error) {
 	fences := map[string]string{}
 	add := func(line, info string, fields *node) error {
 		if _, ok := fences[line]; ok {
@@ -198,7 +202,7 @@ func activityBody(a *Activity, version string) (string, error) {
 		if q.SourceReference != nil {
 			continue
 		}
-		fields, err := questionFields(q, version)
+		fields, err := questionFields(q, edition)
 		if err == nil {
 			err = add(questionPlaceholder(q), "mcf-question", fields)
 		}
@@ -227,7 +231,7 @@ func activityBody(a *Activity, version string) (string, error) {
 			continue
 		}
 		delete(fences, lines[i])
-		if version == "1.0" { // the model adds a blank line on each side
+		if edition.legacy { // the model adds a blank line on each side
 			if len(out) > 0 && out[len(out)-1] == "" {
 				out = out[:len(out)-1]
 			}

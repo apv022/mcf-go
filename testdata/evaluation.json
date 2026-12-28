@@ -1277,6 +1277,96 @@
      "words": 3,
      "sentences": 0
     }
+   },
+   {
+    "response": "One two three.",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "sentences": 1
+    }
+   },
+   {
+    "response": "One. Two",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 2,
+     "sentences": 1
+    }
+   },
+   {
+    "response": "Wait... what?!",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 2,
+     "sentences": 2
+    }
+   },
+   {
+    "response": "... !!",
+    "complete": false,
+    "correct": null,
+    "earned": 0,
+    "extra": {
+     "words": 0,
+     "sentences": 0
+    }
+   },
+   {
+    "response": "Don't re-do it.",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 5,
+     "sentences": 1
+    }
+   },
+   {
+    "response": "It is 3.14 m.",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 5,
+     "sentences": 2
+    }
+   },
+   {
+    "response": "x=2 and a+b",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "sentences": 0
+    }
+   },
+   {
+    "response": "# Title\n\n**Bold** and `code` [link](url).",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 6,
+     "sentences": 1
+    }
+   },
+   {
+    "response": "a b　c",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "sentences": 0
+    }
    }
   ]
  },
@@ -1369,6 +1459,121 @@
     "earned": null,
     "extra": {
      "words": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "keywords: keywords-fold-case",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "completion",
+   "type": "open_response",
+   "keywords": [
+    "derivative",
+    "integral"
+   ],
+   "minimum_keywords": 1
+  },
+  "cases": [
+   {
+    "response": "The DERIVATIVE of a sum.",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 5,
+     "sentences": 1,
+     "keywords": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "keywords: keyword-of-two-words",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "completion",
+   "type": "open_response",
+   "keywords": [
+    "chain rule",
+    "rule chain"
+   ],
+   "minimum_keywords": 1
+  },
+  "cases": [
+   {
+    "response": "A chain\nrule here.",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 4,
+     "sentences": 1,
+     "keywords": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "keywords: keyword-is-whole-words",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "completion",
+   "type": "open_response",
+   "keywords": [
+    "stand",
+    "understanding"
+   ],
+   "minimum_keywords": 1
+  },
+  "cases": [
+   {
+    "response": "Understanding.",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 1,
+     "sentences": 1,
+     "keywords": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "keywords: keyword-counts-once",
+  "question": {
+   "id": "q",
+   "prompt": "P",
+   "points": 1,
+   "required": true,
+   "evaluation": "completion",
+   "type": "open_response",
+   "keywords": [
+    "rate"
+   ],
+   "minimum_keywords": 1
+  },
+  "cases": [
+   {
+    "response": "rate rate rate",
+    "complete": true,
+    "correct": null,
+    "earned": 1,
+    "extra": {
+     "words": 3,
+     "sentences": 0,
+     "keywords": 1
     }
    }
   ]

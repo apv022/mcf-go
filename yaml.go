@@ -159,6 +159,9 @@ func decodeYAML(source string, profile yamlProfile) (*node, *yamlError) {
 	if !utf8.ValidString(source) {
 		return nil, &yamlError{line: invalidUTF8Line(source), message: "source is not valid UTF-8"}
 	}
+	if separators(source) > 2*profile.maxNodes {
+		return nil, &yamlError{line: 1, limit: true, message: fmt.Sprintf("YAML has far more separators than %d values need", profile.maxNodes)}
+	}
 	source, restore := hideLegacyBreaks(source)
 	decoder := yamlv3.NewDecoder(strings.NewReader(source))
 	var document yamlv3.Node
@@ -179,6 +182,22 @@ func decodeYAML(source string, profile yamlProfile) (*node, *yamlError) {
 	}
 	c := converter{profile: profile, restore: restore}
 	return c.convert(document.Content[0], 1)
+}
+
+// separators counts the characters that can start another YAML value. The
+// library builds the whole tree, at well over a hundred bytes for every value,
+// before the converter can count it, so a source that could hold far too many
+// is refused first. Separators inside strings count as well, which is why the
+// caller allows more of them than values.
+func separators(source string) int {
+	count := 0
+	for i := 0; i < len(source); i++ {
+		switch source[i] {
+		case ',', ':', '[', '{', '?', '-':
+			count++
+		}
+	}
+	return count
 }
 
 func libraryError(err error) *yamlError {

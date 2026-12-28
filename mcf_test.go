@@ -141,14 +141,20 @@ func TestPackageSet(t *testing.T) {
 	if !alone.Valid || len(alone.Diagnostics) != 2 || alone.Diagnostics[0].Code != "MCF_REMOTE_RESOURCE_UNAVAILABLE" {
 		t.Errorf("on its own: %v", alone.Diagnostics)
 	}
+	if got := alone.Diagnostics[0].String() + "; " + alone.Diagnostics[1].String(); !strings.HasPrefix(got, "manifest.yaml:7:17: ") || !strings.Contains(got, "; lesson.mcf:11:1: ") {
+		t.Errorf("positions: %s", got)
+	}
+	other, _ := bankAndCourse("1", "9")
 	for name, test := range map[string]struct {
 		packages []Source
 		wanted   string
 		code     string
 	}{
-		"other version": {[]Source{bank}, "2", "MCF_RELATIONSHIP_UNRESOLVED"},
-		"twice":         {[]Source{bank, bank}, "1", "MCF_PACKAGE_ID_COLLISION"},
-		"absent":        {[]Source{OpenFS(fstest.MapFS{}, "empty")}, "1", "MCF_PACKAGE_ENTRY_MISSING"},
+		"other version": {[]Source{bank}, "2", "MCF_RELATIONSHIP_UNRESOLVED manifest.yaml:7"},
+		"twice":         {[]Source{bank, bank}, "1", "MCF_PACKAGE_ID_COLLISION bank/manifest.yaml:3"},
+		"absent":        {[]Source{OpenFS(fstest.MapFS{}, "empty")}, "1", "MCF_PACKAGE_ENTRY_MISSING empty/manifest.yaml"},
+		// The member that is wrong is named, not the package being parsed.
+		"other member": {[]Source{bank, OpenFS(renamed(t, other), "third")}, "1", "MCF_RELATIONSHIP_UNRESOLVED third/manifest.yaml:7"},
 	} {
 		course, _ := bankAndCourse("1", test.wanted)
 		result := mustParse(t, course, Options{Packages: test.packages})
@@ -156,6 +162,20 @@ func TestPackageSet(t *testing.T) {
 			t.Errorf("%s: %v", name, result.Diagnostics)
 		}
 	}
+}
+
+// renamed returns the files of src with another package ID.
+func renamed(t testing.TB, src Source) fstest.MapFS {
+	t.Helper()
+	files := fstest.MapFS{}
+	for name, file := range src.fsys.(fstest.MapFS) {
+		data := file.Data
+		if name == manifestFile {
+			data = []byte(strings.Replace(string(data), "\nid: p\n", "\nid: other\n", 1))
+		}
+		files[name] = &fstest.MapFile{Data: data}
+	}
+	return files
 }
 
 // stripResolved undoes package-set resolution, which source does not record.

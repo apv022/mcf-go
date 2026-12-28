@@ -206,26 +206,26 @@ func parseSet(ctx context.Context, src Source, opt Options, diags *collector) (*
 	}
 	if len(opt.Packages) == 0 {
 		if pkg != nil && !diags.failed {
-			reportUnresolved(pkg, diags)
+			reportUnresolved(member{pkg, p})
 		}
 		return pkg, nil
 	}
-	set := []*Package{pkg}
-	for i, member := range opt.Packages {
+	set := []member{{pkg, p}}
+	for i, other := range opt.Packages {
 		// Problems in another member are reported under its name.
-		name := member.name
+		name := other.name
 		if name == "" {
 			name = fmt.Sprintf("package %d", i+1)
 		}
 		q := &parser{ctx: ctx, limits: p.limits, supported: opt.SupportedExtensions, diags: diags, prefix: name + "/"}
-		parsed, err := q.parse(member, "")
+		parsed, err := q.parse(other, "")
 		if err != nil {
 			return nil, err
 		}
-		set = append(set, parsed)
+		set = append(set, member{parsed, q})
 	}
 	if !diags.failed {
-		resolveSet(set, diags)
+		resolveSet(set)
 	}
 	return pkg, nil
 }

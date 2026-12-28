@@ -374,6 +374,14 @@ func parseExtra(extra []byte, name string) (zip64Extra, error) {
 			if len(value) >= 5 && string(value[5:]) != name {
 				return found, archiveInvalid("entry %q has a second name", clip(name))
 			}
+		case 0x000d:
+			if len(value) > 12 { // times and owners, then the target of a link
+				return found, archiveInvalid("entry %q is a link", clip(name))
+			}
+		case 0x756e:
+			if len(value) >= 14 && binary.LittleEndian.Uint32(value[6:]) != 0 { // the length of a link target
+				return found, archiveInvalid("entry %q is a link", clip(name))
+			}
 		case 0x9901:
 			return found, archiveInvalid("entry %q is encrypted", clip(name))
 		}

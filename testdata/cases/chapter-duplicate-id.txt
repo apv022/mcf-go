@@ -1,5 +1,5 @@
 # Chapter IDs are unique in a course.
-want: MCF_ID_DUPLICATE chapters/two/chapter.yaml:1, MCF_ID_DUPLICATE chapters/two/lessons/a.mcf
+want: MCF_ID_DUPLICATE chapters/two/chapter.yaml:1, MCF_ID_DUPLICATE chapters/two/lessons/a.mcf:2
 -- manifest.yaml --
 mcf: '1.1'
 id: p

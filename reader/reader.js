@@ -201,7 +201,7 @@
       let earned = 0, available = 0, pending = false;
       for (const { q, check } of questions) {
         const result = check();
-        if (q.evaluation === "ungraded") continue;
+        if (q.evaluation === "ungraded" || q.evaluation === "completion") continue;
         available += q.points;
         if (result.earned === null) pending ||= q.points > 0;
         else earned += result.earned;

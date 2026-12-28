@@ -9,6 +9,7 @@ import (
 
 type lexedLesson struct {
 	front      string // YAML text; begins on line 2
+	end        int    // line of the closing ---
 	activities []lexedActivity
 }
 
@@ -67,7 +68,7 @@ func lexLesson(source string, lenient bool) (*lexedLesson, []lexProblem) {
 		report("MCF_LESSON_FRONTMATTER_INVALID", 1, "the frontmatter has no closing --- line")
 		return nil, problems
 	}
-	lesson := &lexedLesson{front: strings.Join(lines[1:end], "\n")}
+	lesson := &lexedLesson{front: strings.Join(lines[1:end], "\n"), end: end + 1}
 
 	at := end + 1
 	for at < len(lines) {

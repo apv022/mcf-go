@@ -1,5 +1,5 @@
 # A lesson needs an activity.
-want: MCF_SCHEMA_INVALID lesson.mcf
+want: MCF_SCHEMA_INVALID lesson.mcf:4
 -- lesson.mcf --
 ---
 id: lesson

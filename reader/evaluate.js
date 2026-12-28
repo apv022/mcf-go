@@ -50,10 +50,11 @@ var mcf = (() => {
   const splitWords = (text) => fold(text).split(/[\p{White_Space}\p{P}]+/u).filter(Boolean);
 
   function countText(q, text) {
-    text = text.normalize("NFC").replace(/[\\`*_{}[\]()#+\-<>|~]/g, " ");
+    const written = text.trim() !== "";
+    text = text.normalize("NFC").replace(/[\\`*_~#>[\]()|]/g, " ");
     const words = splitWords(text);
     const runs = text.split(/[.!?]/).slice(0, -1);
-    const sentences = runs.filter((run) => splitWords(run).length > 0).length;
+    const sentences = runs.filter((run) => run.trim() !== "").length;
     const contains = (phrase) =>
       phrase.length > 0 && words.some((_, i) => phrase.every((word, j) => words[i + j] === word));
     const phrases = new Map((q.keywords ?? []).map((keyword) => {
@@ -62,7 +63,7 @@ var mcf = (() => {
     }));
     const keywords = [...phrases.values()].filter(contains).length;
     const complete =
-      words.length > 0 &&
+      written &&
       words.length >= (q.minimum_words ?? 0) &&
       sentences >= (q.minimum_sentences ?? 0) &&
       keywords >= (q.minimum_keywords ?? q.keywords?.length ?? 0);

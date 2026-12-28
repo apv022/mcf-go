@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/text"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -55,11 +54,10 @@ func newRichText(source string, resolve func(target, media string) string, extra
 	}
 	protected := protectMath(source)
 	plain := richHTML{html: "<pre>" + stdhtml.EscapeString(source) + "</pre>"}
-	if tooComplex(protected.text, DefaultLimits().RichTextBytes) != "" {
+	document, data, problem := parseMarkdown(protected.text, DefaultLimits().RichTextBytes)
+	if problem != "" {
 		return plain
 	}
-	data := []byte(protected.text)
-	document := markdown.Parser().Parse(text.NewReader(data))
 
 	// Give media directives and resolved targets to the sanitizer through the
 	// tree: a media link loses its "@" and gets a marked destination.

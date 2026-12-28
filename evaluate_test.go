@@ -103,6 +103,30 @@ func TestEvaluateRefusesMalformedResponses(t *testing.T) {
 	}
 }
 
+func TestNumericForms(t *testing.T) {
+	yes, no := true, false
+	for _, test := range []struct {
+		unit, response string
+		correct        *bool // nil: unanswered
+	}{
+		{"m", `{"value":0}`, &yes}, {"m", `{"value":"0"}`, &yes}, {"m", `{"value":0,"unit":"m"}`, &yes}, {"m", `{"value":0,"unit":"cm"}`, &no},
+		{"m", `{"value":null}`, nil}, {"m", `{"value":""}`, nil}, {"m", `{"value":null,"unit":"m"}`, nil}, {"m", `"none"`, nil}, {"m", `"1e999"`, nil},
+		{"", `{"value":0,"unit":"kg"}`, &yes}, {"", `"0 or 6"`, &no}, {"", `-0`, &yes},
+	} {
+		q := Question{ID: "q", Type: "numeric", Answer: 0.0, Unit: test.unit, Points: 1}
+		got, err := Evaluate(&q, json.RawMessage(test.response))
+		if err != nil || !same(got.Correct, test.correct) || got.Complete != (test.correct != nil) {
+			t.Errorf("unit %q, %s: %s, %v", test.unit, test.response, toJSON(t, got), err)
+		}
+	}
+	for _, response := range []string{`{"unit":"m"}`, `{"value":"0 m","unit":"cm"}`, `{"value":[0]}`, `true`, `1e999`} {
+		q := Question{ID: "q", Type: "numeric", Answer: 0.0, Unit: "m"}
+		if got, err := Evaluate(&q, json.RawMessage(response)); err == nil {
+			t.Errorf("%s was accepted: %s", response, toJSON(t, got))
+		}
+	}
+}
+
 func TestScoreActivity(t *testing.T) {
 	passing := 0.75
 	choice := func(id string, points float64) Question {
@@ -127,6 +151,12 @@ func TestScoreActivity(t *testing.T) {
 	}
 	if _, err := ScoreActivity(&activity, nil, map[string]float64{"essay": 5}); err == nil {
 		t.Error("more points than available were accepted")
+	}
+
+	journal := Question{ID: "journal", Type: "open_response", Points: 5, Required: true, MinimumWords: 2, Evaluation: "completion"}
+	score, _ = ScoreActivity(&Activity{Type: "assessment", Questions: []Question{choice("a", 1), journal}}, map[string]json.RawMessage{"journal": json.RawMessage(`"Two words"`)}, nil)
+	if score.Available != 1 || *score.Score != 0 || !score.Questions["journal"].Complete {
+		t.Errorf("a completion question was scored: %s", toJSON(t, score))
 	}
 
 	reference := choice("q", 1)

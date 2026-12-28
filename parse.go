@@ -22,33 +22,39 @@ import (
 const manifestFile = "manifest.yaml"
 
 // edition holds what differs between MCF versions. Dispatch is by the exact
-// version string, and nothing outside this table compares versions.
+// version string, and nothing outside this table names a version.
 type edition struct {
-	version        string
-	activityTypes  []string
-	questionTypes  []string
-	fences         map[string]bool // info strings that are not ordinary code
-	lenientMarkers bool            // marker lines may have trailing whitespace
-	loosePaths     bool            // "." and ".." are allowed inside the package
-	yamlAliases    bool
+	version       string
+	schemas       string // directory of the schemas under schemas/
+	activityTypes []string
+	questionTypes []string
+	fences        map[string]bool // info strings that are not ordinary code
+
+	// legacy selects MCF 1.0. Its text asks only for valid YAML, so aliases are
+	// allowed; it defines no lexical grammar, so marker lines may have trailing
+	// whitespace; its paths may contain "." and ".." inside the package; it has
+	// only courses, no asset references and no evaluation modes; and other
+	// compilers fixed the blank lines in its normalized content.
+	legacy bool
+
 	questionSchema func(questionType string) *schema
 }
 
 var editions = map[string]*edition{
 	"1.0": {
-		version:        "1.0",
-		activityTypes:  []string{"notes", "practice", "assessment"},
-		questionTypes:  []string{"multiple_choice", "multiple_select", "true_false", "numeric", "short_answer", "essay"},
-		fences:         map[string]bool{"mcf-question": true},
-		lenientMarkers: true,
-		loosePaths:     true,
-		yamlAliases:    true,
+		version:       "1.0",
+		schemas:       "1.0",
+		activityTypes: []string{"notes", "practice", "assessment"},
+		questionTypes: []string{"multiple_choice", "multiple_select", "true_false", "numeric", "short_answer", "essay"},
+		fences:        map[string]bool{"mcf-question": true},
+		legacy:        true,
 		questionSchema: func(questionType string) *schema {
 			return schemaFor("local/question-1.0.schema.json#" + questionType)
 		},
 	},
 	"1.1": {
 		version:       "1.1",
+		schemas:       "1.1",
 		activityTypes: []string{"notes", "practice", "assessment", "assignment"},
 		questionTypes: []string{"multiple_choice", "multiple_select", "true_false", "numeric", "short_answer", "essay", "open_response", "matching", "ordering"},
 		fences:        map[string]bool{"mcf-question": true, "mcf-question-ref": true},
@@ -68,7 +74,7 @@ var packageKinds = map[string]string{ // kind to manifest schema definition
 }
 
 func (e *edition) schema(name string) *schema {
-	return schemaFor(e.version + "/" + name + ".schema.json")
+	return schemaFor(e.schemas + "/" + name + ".schema.json")
 }
 
 // parser validates one package and builds its model.
@@ -84,6 +90,27 @@ type parser struct {
 	rubrics map[string]bool // package scope
 	assets  map[string]bool
 	err     error // first operational failure
+
+	// Positions that later checks need and the model does not keep.
+	idAt            position
+	relationshipsAt []position
+	referencesAt    map[referenceKey]position
+	lessonsAt       map[string]position // lesson file to its id field
+}
+
+type position struct{ line, column int }
+
+func positionOf(n *node) position {
+	if n == nil {
+		return position{}
+	}
+	return position{n.line, n.column}
+}
+
+// referenceKey names the index-th question reference of an activity.
+type referenceKey struct {
+	file, activity string
+	index          int
 }
 
 // report adds a diagnostic at a node. at may be nil.
@@ -110,7 +137,7 @@ func (p *parser) validate(s *schema, n *node, code, file, object string) bool {
 }
 
 func (p *parser) yamlProfile() yamlProfile {
-	return yamlProfile{maxDepth: p.limits.YAMLDepth, maxNodes: p.limits.YAMLNodes, aliases: p.edition != nil && p.edition.yamlAliases}
+	return yamlProfile{maxDepth: p.limits.YAMLDepth, maxNodes: p.limits.YAMLNodes, aliases: p.edition != nil && p.edition.legacy}
 }
 
 // yaml parses text that must hold one mapping. code is the diagnostic for text
@@ -182,7 +209,7 @@ func (p *parser) manifest(expected string) *Package {
 	}
 	// The version decides which YAML rules apply, so look for it under the most
 	// permissive ones first and parse again if they turn out to be stricter.
-	p.edition = &edition{yamlAliases: true}
+	p.edition = &edition{legacy: true}
 	n := p.yaml(string(data), 1, "MCF_YAML_INVALID", manifestFile)
 	if n == nil {
 		return nil
@@ -204,7 +231,7 @@ func (p *parser) manifest(expected string) *Package {
 		p.report("MCF_VERSION_UNSUPPORTED", manifestFile, version, "", "expected MCF %s, but the package declares %s", expected, p.edition.version)
 		return nil
 	}
-	if !p.edition.yamlAliases {
+	if !p.edition.legacy {
 		if n = p.yaml(string(data), 1, "MCF_YAML_INVALID", manifestFile); n == nil {
 			return nil
 		}
@@ -212,7 +239,7 @@ func (p *parser) manifest(expected string) *Package {
 
 	pkg := &Package{Kind: KindCourse}
 	shape := p.edition.schema("manifest")
-	if p.edition.version != "1.0" {
+	if !p.edition.legacy {
 		if n.has("kind") {
 			pkg.Kind = n.get("kind").text()
 		}
@@ -220,7 +247,7 @@ func (p *parser) manifest(expected string) *Package {
 			p.report("MCF_PACKAGE_KIND_UNSUPPORTED", manifestFile, n.get("kind"), "", "package kind %q is not supported", clip(pkg.Kind))
 			return nil
 		}
-		shape = schemaFor(p.edition.version + "/manifest.schema.json#" + packageKinds[pkg.Kind])
+		shape = schemaFor(p.edition.schemas + "/manifest.schema.json#" + packageKinds[pkg.Kind])
 	}
 	id := n.get("id").text()
 	p.validate(shape, n, "MCF_SCHEMA_INVALID", manifestFile, id)
@@ -228,11 +255,17 @@ func (p *parser) manifest(expected string) *Package {
 		return nil
 	}
 	p.decode(n, pkg, manifestFile, "chapters", "lessons")
+	p.idAt = positionOf(n.get("id"))
+	for _, relationship := range n.get("relationships").list() {
+		p.relationshipsAt = append(p.relationshipsAt, positionOf(relationship))
+	}
+	p.referencesAt = map[referenceKey]position{}
+	p.lessonsAt = map[string]position{}
 
 	p.rubrics = p.checkRubrics(n.get("rubrics"), manifestFile)
 	p.checkAssets(n.get("assets"))
 	if cover := n.get("cover"); cover != nil && cover.kind == kindString {
-		if p.edition.version != "1.0" || !isRemote(cover.str) {
+		if !p.edition.legacy || !isRemote(cover.str) {
 			p.resolve(".", cover, manifestFile, false)
 		}
 	}
@@ -294,7 +327,7 @@ func (p *parser) resolve(base string, n *node, file string, directory bool) (str
 	}
 	target := n.str
 	code := pathProblem(target)
-	if p.edition.loosePaths {
+	if p.edition.legacy {
 		code = ""
 		switch target = path.Join(base, n.str); {
 		case n.str == "" || strings.ContainsAny(n.str, "\\\x00") || path.IsAbs(n.str) || hasDrive(n.str):
@@ -394,7 +427,8 @@ func (p *parser) uniqueLessons(pkg *Package) {
 	seen := map[string]string{}
 	for _, lesson := range pkg.AllLessons() {
 		if other, ok := seen[lesson.ID]; ok && lesson.ID != "" {
-			p.reportAt("MCF_ID_DUPLICATE", lesson.Source, 0, 0, lesson.ID, "lesson ID %q is already used by %s", clip(lesson.ID), other)
+			at := p.lessonsAt[lesson.Source]
+			p.reportAt("MCF_ID_DUPLICATE", lesson.Source, at.line, at.column, lesson.ID, "lesson ID %q is already used by %s", clip(lesson.ID), other)
 		}
 		seen[lesson.ID] = lesson.Source
 	}
@@ -567,7 +601,7 @@ func (p *parser) lesson(file string) Lesson {
 		p.reportAt(frontInvalid, file, invalidUTF8Line(string(data)), 0, "", "source is not valid UTF-8")
 		return lesson
 	}
-	lexed, problems := lexLesson(string(data), p.edition.lenientMarkers)
+	lexed, problems := lexLesson(string(data), p.edition.legacy)
 	for _, problem := range problems {
 		p.reportAt(problem.code, file, problem.line, 0, "", "%s", problem.message)
 	}
@@ -584,6 +618,7 @@ func (p *parser) lesson(file string) Lesson {
 		return lesson
 	}
 	p.decode(front, &lesson, file)
+	p.lessonsAt[file] = positionOf(front.get("id"))
 
 	scope := &lessonScope{file: file, rubrics: p.checkRubrics(front.get("rubrics"), file), activities: map[string]bool{}, questions: map[string]bool{}, references: map[string]bool{}}
 	for i := range lexed.activities {
@@ -592,7 +627,7 @@ func (p *parser) lesson(file string) Lesson {
 		}
 	}
 	if len(lexed.activities) == 0 && len(problems) == 0 {
-		p.reportAt("MCF_SCHEMA_INVALID", file, 0, 0, id, "a lesson needs at least one activity")
+		p.reportAt("MCF_SCHEMA_INVALID", file, lexed.end, 0, id, "a lesson needs at least one activity")
 	}
 	if completion := front.get("completion"); completion != nil && !scope.stopped {
 		p.checkCompletion(completion, scope, id, 1)
@@ -680,7 +715,7 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 	p.checkRubricReference(header.get("rubric"), scope, id)
 
 	body, bodyLine := lexed.body, lexed.bodyLine
-	if p.edition.version == "1.0" { // the established 1.0 model starts at the first text
+	if p.edition.legacy { // the established 1.0 model starts at the first text
 		for len(body) > 1 && strings.TrimSpace(body[0]) == "" {
 			body, bodyLine = body[1:], bodyLine+1
 		}
@@ -719,6 +754,7 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 			var reference Reference
 			p.decode(n, &reference, file)
 			scope.references[reference.Question] = true
+			p.referencesAt[referenceKey{file, activity.ID, len(activity.QuestionReferences)}] = positionOf(n)
 			activity.QuestionReferences = append(activity.QuestionReferences, reference)
 			content = append(content, p.placeholder(referencePlaceholder(reference))...)
 		}
@@ -733,7 +769,7 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 // placeholder returns the content lines that stand for a question. The blank
 // lines around it in MCF 1.0 packages match the established normalized model.
 func (p *parser) placeholder(line string) []string {
-	if p.edition.version == "1.0" {
+	if p.edition.legacy {
 		return []string{"", line, ""}
 	}
 	return []string{line}
@@ -756,10 +792,10 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 		seen[id] = true
 	}
 	if n.kind != kindMap || kind.text() == "" {
-		p.validate(schemaFor(p.edition.version+"/question.schema.json"), n, invalid, file, id)
+		p.validate(p.edition.schema("question"), n, invalid, file, id)
 		return nil
 	}
-	if p.edition.version == "1.0" {
+	if p.edition.legacy {
 		p.validate(p.edition.schema("question"), n, invalid, file, id)
 	}
 	p.validate(p.edition.questionSchema(kind.str), n, invalid, file, id)
@@ -784,7 +820,7 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 	}
 	q := &Question{Points: 1, Required: true}
 	p.decode(n, q, file)
-	if p.edition.version != "1.0" && q.Evaluation == "" {
+	if !p.edition.legacy && q.Evaluation == "" {
 		q.Evaluation = q.mode()
 	}
 	return q
@@ -822,7 +858,7 @@ func (p *parser) questionRules(n *node, kind, file, id string) {
 		if answer == nil || answer.kind != kindMap {
 			break
 		}
-		used := map[string]bool{}
+		used, matched := map[string]bool{}, map[string]bool{}
 		reuse := n.get("reuse_responses")
 		for i, k := range answer.keys {
 			response := answer.items[i]
@@ -835,9 +871,10 @@ func (p *parser) questionRules(n *node, kind, file, id string) {
 				p.report(unresolved, file, response, id, "response %q is used twice, but reuse_responses is not true", clip(response.str))
 			}
 			used[response.text()] = true
+			matched[k.name] = true
 		}
 		for _, premise := range sortedKeys(premises) {
-			if !answer.has(premise) {
+			if !matched[premise] {
 				p.report(unresolved, file, answer, id, "premise %q has no match", clip(premise))
 			}
 		}

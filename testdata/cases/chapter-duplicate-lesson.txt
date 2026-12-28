@@ -1,5 +1,5 @@
 # A chapter lists each lesson once.
-want: MCF_SCHEMA_INVALID chapters/one/chapter.yaml:5, MCF_ID_DUPLICATE chapters/one/lessons/a.mcf
+want: MCF_SCHEMA_INVALID chapters/one/chapter.yaml:5, MCF_ID_DUPLICATE chapters/one/lessons/a.mcf:2
 -- manifest.yaml --
 mcf: '1.1'
 id: p

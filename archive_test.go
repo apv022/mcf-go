@@ -123,6 +123,11 @@ func TestHostileArchives(t *testing.T) {
 		{name: "symlink", want: invalid, entries: extra("link", "lesson.mcf", mode(fs.ModeSymlink|0o777))},
 		{name: "device", want: invalid, entries: extra("dev", "", mode(fs.ModeDevice|0o600))},
 		{name: "socket", want: invalid, entries: extra("sock", "", mode(fs.ModeSocket|0o600))},
+		{name: "hard link", want: invalid, entries: extra("link", "", withExtra(0x000d, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00lesson.mcf"))},
+		{name: "asi link", want: invalid, entries: extra("link", "", withExtra(0x756e, "\x00\x00\x00\x00\xff\xa1\x0a\x00\x00\x00\x00\x00\x00\x00lesson.mcf"))},
+		{name: "times in extra field", entries: extra("a.txt", "x", withExtra(0x000d, "\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"))},
+		{name: "second name", want: invalid, entries: extra("a.txt", "x", withExtra(0x7075, "\x01\x00\x00\x00\x00../b.txt"))},
+		{name: "winzip aes", want: invalid, entries: extra("a.txt", "x", withExtra(0x9901, "\x02\x00AE\x03\x08\x00"))},
 		{name: "directory with content", want: invalid, entries: extra("dir/", "", nil), damage: func(d []byte) []byte {
 			_, _, headers := zipParts(t, d)
 			put32(d, headers[2]+20, 1)
@@ -260,6 +265,13 @@ func TestHostileArchives(t *testing.T) {
 	}
 }
 
+// withExtra adds one extra field to both headers of an entry.
+func withExtra(id uint16, value string) func(*zip.FileHeader) {
+	field := binary.LittleEndian.AppendUint16(nil, id)
+	field = binary.LittleEndian.AppendUint16(field, uint16(len(value)))
+	return func(h *zip.FileHeader) { h.Extra = append(field, value...) }
+}
+
 // withZip64 adds a ZIP64 end record and moves the directory offset into it.
 func withZip64(t testing.TB, data []byte, damage func(record []byte)) []byte {
 	end, central, headers := zipParts(t, data)
@@ -283,14 +295,11 @@ func withZip64(t testing.TB, data []byte, damage func(record []byte)) []byte {
 }
 
 func TestArchiveLimits(t *testing.T) {
-	data := buildZip(t, lessonEntries...)
+	data := buildZip(t, append([]zipEntry{{name: "a.txt", data: strings.Repeat("a", 1000)}}, lessonEntries...)...)
 	for name, limits := range map[string]Limits{
-		"entries": {ArchiveEntries: 1}, "entry size": {EntryBytes: 50}, "total size": {TotalBytes: 100}, "ratio": {CompressionRatio: 1},
+		"entries": {ArchiveEntries: 1}, "entry size": {EntryBytes: 50}, "total size": {TotalBytes: 100}, "ratio": {CompressionRatio: 20},
 	} {
 		result := mustParse(t, OpenZip(bytes.NewReader(data), int64(len(data)), "x"), Options{Limits: limits})
-		if name == "ratio" { // these files are too small to compress at all
-			continue
-		}
 		if result.Valid || !strings.HasPrefix(errorsOf(result)[0], "MCF_ARCHIVE_LIMIT_EXCEEDED") {
 			t.Errorf("%s: %v", name, result.Diagnostics)
 		}
