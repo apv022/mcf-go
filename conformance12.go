@@ -574,4 +574,108 @@ func (r *candidateRun) capabilities(file string, cases *node) error {
 	return nil
 }
 
-func (r *candidateRun) downlevel(c *node) (string, error) { return "not implemented", nil }
+// downlevel converts a package and compares it with the expected 1.1 package.
+// YAML is compared by value, and Markdown and rich strings exactly.
+func (r *candidateRun) downlevel(c *node) (string, error) {
+	input, err := fs.Sub(r.spec, c.get("input").text())
+	if err != nil {
+		return "", err
+	}
+	result, err := Parse(r.ctx, OpenFS(input, "input"), Options{})
+	if err != nil {
+		return "", err
+	}
+	if !result.Valid {
+		return "the input is not valid: " + result.Diagnostics[0].String(), nil
+	}
+	got, err := Downlevel(r.ctx, result.Package, input, DownlevelOptions{}) // which checks that the result is valid
+	if err != nil {
+		return err.Error(), nil
+	}
+	if want := c.get("report"); want != nil {
+		var expected []Loss
+		if err := json.Unmarshal(want.json(), &expected); err != nil {
+			return "", err
+		}
+		if !slices.Equal(got.Report, expected) {
+			return fmt.Sprintf("the report is %v", got.Report), nil
+		}
+	}
+	if c.get("expected") == nil {
+		return "", nil
+	}
+	expected, err := fs.Sub(r.spec, c.get("expected").text())
+	if err != nil {
+		return "", err
+	}
+	problem := ""
+	err = fs.WalkDir(expected, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || problem != "" {
+			return err
+		}
+		want, err := fs.ReadFile(expected, name)
+		if err != nil {
+			return err
+		}
+		ours, changed := got.Files[name]
+		if !changed {
+			if ours, err = fs.ReadFile(input, name); err != nil {
+				return err
+			}
+		}
+		switch path.Ext(name) {
+		case ".yaml":
+			if !sameYAML(string(ours), string(want)) {
+				problem = name + " has another value"
+			}
+		case ".mcf":
+			if difference := lessonDifference(string(ours), string(want)); difference != "" {
+				problem = name + ": " + difference
+			}
+		default:
+			if !bytes.Equal(ours, want) {
+				problem = name + " differs"
+			}
+		}
+		return nil
+	})
+	return problem, err
+}
+
+func sameYAML(a, b string) bool {
+	x, problem := parseYAML(a, 1, yamlProfile{maxDepth: 64, maxNodes: 100_000})
+	y, other := parseYAML(b, 1, yamlProfile{maxDepth: 64, maxNodes: 100_000})
+	return problem == nil && other == nil && reflect.DeepEqual(x.value(), y.value())
+}
+
+func lessonDifference(a, b string) string {
+	x, problems := lexLesson(a, editions["1.1"])
+	y, others := lexLesson(b, editions["1.1"])
+	if len(problems) > 0 || len(others) > 0 || len(x.activities) != len(y.activities) {
+		return "another structure"
+	}
+	if !sameYAML(x.front, y.front) {
+		return "other frontmatter"
+	}
+	for i := range x.activities {
+		if !sameYAML(x.activities[i].header, y.activities[i].header) {
+			return fmt.Sprintf("activity %d has another header", i+1)
+		}
+		ours, theirs := splitBlocks(x.activities[i].body, 1, editions["1.1"]), splitBlocks(y.activities[i].body, 1, editions["1.1"])
+		if len(ours) != len(theirs) {
+			return fmt.Sprintf("activity %d has %d blocks, expected %d", i+1, len(ours), len(theirs))
+		}
+		for j := range ours {
+			same := ours[j].fence == theirs[j].fence
+			if ours[j].fence == "" {
+				same = same && ours[j].text == theirs[j].text
+			} else {
+				same = same && sameYAML(ours[j].text, theirs[j].text)
+			}
+			if !same {
+				return fmt.Sprintf("activity %d, block %d is %q, expected %q", i+1, j+1, ours[j].text, theirs[j].text)
+			}
+		}
+	}
+	return ""
+}

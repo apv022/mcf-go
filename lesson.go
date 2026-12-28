@@ -200,6 +200,7 @@ type block struct {
 	fence string // info string, or "" for Markdown
 	text  string
 	line  int // first line of text in the file
+	end   int // line of the closing fence
 }
 
 // splitBlocks separates the MCF fences in an activity body from the Markdown
@@ -233,7 +234,7 @@ func splitBlocks(body []string, firstLine int, edition *edition) []block {
 				}
 				content[j] = line[cut:]
 			}
-			blocks = append(blocks, block{fence: fence.info, text: strings.Join(content, "\n"), line: firstLine + i + 1})
+			blocks = append(blocks, block{fence: fence.info, text: strings.Join(content, "\n"), line: firstLine + i + 1, end: firstLine + end})
 			start = end + 1
 		}
 		i = end

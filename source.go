@@ -17,11 +17,12 @@ import (
 // Create one with OpenFile, OpenDir, OpenFS or OpenZip. The zero Source is not
 // usable.
 type Source struct {
-	name   string
-	fsys   fs.FS       // directory form
-	zip    io.ReaderAt // archive form
-	size   int64
-	closer io.Closer
+	name    string
+	fsys    fs.FS       // directory form
+	zip     io.ReaderAt // archive form
+	size    int64
+	closer  io.Closer
+	written map[string][]byte // see files
 }
 
 // OpenDir returns the package in a directory. Symbolic links that leave the
@@ -126,7 +127,7 @@ func (s Source) open(ctx context.Context, limits Limits, report func(Diagnostic)
 		}
 		return &files{fsys: archive}, nil
 	case s.fsys != nil:
-		return &files{fsys: s.fsys}, nil
+		return &files{fsys: s.fsys, written: s.written}, nil
 	}
 	return nil, errors.New("mcf: Source was not opened")
 }
@@ -135,12 +136,16 @@ func (s Source) open(ctx context.Context, limits Limits, report func(Diagnostic)
 // underlying file system ignores case.
 type files struct {
 	fsys    fs.FS
+	written map[string][]byte // files that replace or join those of fsys
 	listing map[string]map[string]bool
 }
 
 func (f *files) stat(name string) (directory, found bool, err error) {
 	if !fs.ValidPath(name) {
 		return false, false, nil
+	}
+	if _, ok := f.written[name]; ok {
+		return false, true, nil
 	}
 	if name != "." {
 		for dir, base := path.Split(name); ; dir, base = path.Split(strings.TrimSuffix(dir, "/")) {
@@ -196,6 +201,9 @@ func lookupError(err error) error {
 var errTooLarge = errors.New("file is too large")
 
 func (f *files) read(name string, limit int64) ([]byte, error) {
+	if data, ok := f.written[name]; ok {
+		return data, nil
+	}
 	directory, found, err := f.stat(name)
 	if err != nil {
 		return nil, err
