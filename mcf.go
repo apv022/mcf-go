@@ -28,8 +28,10 @@ import (
 	"slices"
 )
 
-// Version is the version of this implementation, not of the format.
-const Version = "0.1.0"
+// Version is the version of this implementation, not of the format. It changes
+// whenever the same input can give a different result, so callers can use it to
+// tell whether something they derived has to be derived again.
+const Version = "0.2.0"
 
 // Limits bounds the resources one package may use. Zero fields take the value
 // from DefaultLimits.

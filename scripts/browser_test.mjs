@@ -108,7 +108,8 @@ try {
   await lessonOne(one, 'one file');
   if (shots) await one.screenshot({ path: path.join(shots, 'one-light.png'), fullPage: true });
   await one.locator('#lesson-one [data-section], #lesson-one a', { hasText: 'Next lesson' }).click();
-  check(await one.locator('#lesson-two').isVisible(), true, 'one file: a link to a lesson opens it');
+  await one.locator('#lesson-two').waitFor(); // the page changes section after the click has returned
+  check(await one.locator('#lesson-one').isVisible(), false, 'one file: a link to a lesson opens it');
   await lessonTwo(one, 'one file');
   await one.selectOption('#theme', 'dark');
   if (shots) await one.screenshot({ path: path.join(shots, 'one-dark.png'), fullPage: true });

@@ -636,6 +636,9 @@ func Unpack(ctx context.Context, src Source, dir string, limits Limits) error {
 	if err != nil {
 		return err
 	}
+	if err := root.Close(); err != nil { // Windows does not rename an open directory
+		return err
+	}
 	if err := os.Chmod(staging, 0o755); err != nil {
 		return err
 	}

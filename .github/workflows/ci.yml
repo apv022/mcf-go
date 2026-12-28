@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Formatting and modules
+        run: |
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+          go mod verify
+          go mod tidy -diff
+      - run: go vet ./...
+      - name: Tests with the race detector, including the pinned conformance corpus
+        run: go test -race ./...
+      - name: The page's evaluator agrees with the Go one
+        run: node scripts/reader_test.mjs
+      - name: Short fuzzing
+        run: |
+          for target in $(grep -oE '^func Fuzz[A-Za-z]+' fuzz_test.go | cut -d' ' -f2); do
+            go test -run XXX -fuzz "^$target\$" -fuzztime 10s -fuzzminimizetime 20x .
+          done
+      - name: Read the corpus commit
+        id: corpus
+        run: sed -n 's/^commit: /commit=/p' testdata/spec/SOURCE >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: apv022/mcf-spec
+          ref: ${{ steps.corpus.outputs.commit }}
+          path: mcf-spec
+      - name: The copied corpus is unchanged
+        run: scripts/update-corpus.sh --check mcf-spec
+
+  other-systems:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go test ./...
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Build for every system
+        run: scripts/build.sh
+      - name: Library for Android on amd64, whose programs need the NDK
+        run: CGO_ENABLED=0 GOOS=android GOARCH=amd64 go build .
+      - name: The build is reproducible
+        run: |
+          cp dist/SHA256SUMS "$RUNNER_TEMP/first"
+          git clone -q . "$RUNNER_TEMP/elsewhere"
+          cd "$RUNNER_TEMP/elsewhere"
+          GOCACHE="$RUNNER_TEMP/cache" scripts/build.sh > /dev/null
+          diff "$RUNNER_TEMP/first" dist/SHA256SUMS
