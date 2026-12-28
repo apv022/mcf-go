@@ -46,6 +46,10 @@ type protectedMath struct {
 	token *regexp.Regexp
 }
 
+// mathToken matches the tokens of ordinary text, which has no private-use
+// characters of its own.
+var mathToken = regexp.MustCompile("\uE000(\\d+)\uE001")
+
 // protectMath replaces $...$ and $$...$$ outside code. Inline math stays on one
 // line, and a backslash before a dollar sign makes it literal.
 func protectMath(source string) protectedMath {
@@ -58,7 +62,10 @@ func protectMath(source string) protectedMath {
 			open = 0xF0000
 		}
 	}
-	p := protectedMath{token: regexp.MustCompile(string(open) + `(\d+)` + string(open+1))}
+	p := protectedMath{token: mathToken}
+	if open != '\uE000' {
+		p.token = regexp.MustCompile(string(open) + `(\d+)` + string(open+1))
+	}
 	var out strings.Builder
 	lineStart := true
 	noClosing := map[int]bool{} // backtick runs known to have no partner

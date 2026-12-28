@@ -111,7 +111,8 @@ func TestNumericForms(t *testing.T) {
 	}{
 		{"m", `{"value":0}`, &yes}, {"m", `{"value":"0"}`, &yes}, {"m", `{"value":0,"unit":"m"}`, &yes}, {"m", `{"value":0,"unit":"cm"}`, &no},
 		{"m", `{"value":null}`, nil}, {"m", `{"value":""}`, nil}, {"m", `{"value":null,"unit":"m"}`, nil}, {"m", `"none"`, nil}, {"m", `"1e999"`, nil},
-		{"", `{"value":0,"unit":"kg"}`, &yes}, {"", `"0 or 6"`, &no}, {"", `-0`, &yes},
+		{"", `{"value":0,"unit":"kg"}`, &yes}, {"", `"0 or 6"`, nil}, {"", `"0,5"`, nil}, {"", `"0x10"`, nil}, {"m", `"0,5 m"`, nil},
+		{"m", `"0 cm"`, &no}, {"m", `"0m"`, &yes}, {"", `-0`, &yes},
 	} {
 		q := Question{ID: "q", Type: "numeric", Answer: 0.0, Unit: test.unit, Points: 1}
 		got, err := Evaluate(&q, json.RawMessage(test.response))

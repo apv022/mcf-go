@@ -76,7 +76,7 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 	unknown := func(id string) (Evaluation, error) {
 		return Evaluation{}, fmt.Errorf("question %s: the response names %q, which does not exist", q.ID, clip(id))
 	}
-	response = bytes.TrimSpace(response)
+	response = bytes.Trim(response, " \t\r\n") // the white space of JSON
 	if len(response) == 0 || string(response) == "null" || string(response) == `""` {
 		response = nil
 	}
@@ -379,12 +379,17 @@ var numberPrefix = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:
 // errNotNumber marks a well-formed response that holds no number.
 var errNotNumber = errors.New("not a number")
 
-// numericResponse reads the forms listed at Evaluate. A unit in its own field
-// is ignored when the question has none, because there is nothing it could
-// contradict; text after a typed number is not, because "5 or 6" is no answer.
+// numericResponse reads the forms listed at Evaluate. When the question has no
+// unit, one in its own field is ignored, because there is nothing it could
+// contradict, but text after a typed number makes the whole not a number: the
+// learner may have meant 1,5 or 5x10^3.
 func numericResponse(response json.RawMessage, expectedUnit string) (value float64, unit string, err error) {
 	if response[0] != '{' {
-		return typedNumber(response)
+		value, unit, err = typedNumber(response)
+		if unit != "" && expectedUnit == "" {
+			err = errNotNumber
+		}
+		return value, unit, err
 	}
 	var pair struct {
 		Value json.RawMessage `json:"value"`
@@ -422,10 +427,11 @@ func typedNumber(response json.RawMessage) (value float64, unit string, err erro
 	}
 	text = strings.TrimSpace(text)
 	number := numberPrefix.FindString(text)
-	if value, err = strconv.ParseFloat(number, 64); err != nil {
+	unit = text[len(number):]
+	if value, err = strconv.ParseFloat(number, 64); err != nil || unit != "" && strings.ContainsRune(".,0123456789", rune(unit[0])) {
 		return 0, "", errNotNumber
 	}
-	return value, strings.TrimSpace(text[len(number):]), nil
+	return value, strings.TrimSpace(unit), nil
 }
 
 // withinTolerance applies MCF 1.1 section 14.4. The arithmetic is exact on the

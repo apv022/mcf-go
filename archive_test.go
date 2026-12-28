@@ -152,6 +152,10 @@ func TestHostileArchives(t *testing.T) {
 			return d
 		}},
 		{name: "local method differs", want: invalid, damage: func(d []byte) []byte { put16(d, 8, 0); return d }},
+		{name: "descriptor differs", want: invalid, damage: func(d []byte) []byte {
+			d[bytes.Index(d, []byte("PK\x07\x08"))+4]++
+			return d
+		}},
 		{name: "local size differs", want: invalid, damage: func(d []byte) []byte { put32(d, 22, 7); return d }},
 		{name: "declared too small", want: invalid, damage: func(d []byte) []byte {
 			_, _, headers := zipParts(t, d)
@@ -249,6 +253,11 @@ func TestHostileArchives(t *testing.T) {
 			data := buildZip(t, entries...)
 			if test.damage != nil {
 				data = test.damage(data)
+			}
+			if dir := os.Getenv("MCF_WRITE_ARCHIVES"); dir != "" { // for scripts/compare
+				if err := os.WriteFile(filepath.Join(dir, strings.ReplaceAll(test.name, " ", "-")+".mcf.zip"), data, 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			result := mustParse(t, OpenZip(bytes.NewReader(data), int64(len(data)), "x.mcf.zip"), Options{})
 			got := errorsOf(result)

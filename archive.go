@@ -30,11 +30,12 @@ import (
 // different content.
 
 const (
-	zipLocalSignature     = 0x04034b50
-	zipCentralSignature   = 0x02014b50
-	zipEndSignature       = 0x06054b50
-	zip64EndSignature     = 0x06064b50
-	zip64LocatorSignature = 0x07064b50
+	zipLocalSignature      = 0x04034b50
+	zipDescriptorSignature = 0x08074b50
+	zipCentralSignature    = 0x02014b50
+	zipEndSignature        = 0x06054b50
+	zip64EndSignature      = 0x06064b50
+	zip64LocatorSignature  = 0x07064b50
 
 	zipEndSize          = 22
 	zip64EndSize        = 56
@@ -264,6 +265,9 @@ func findDirectory(r io.ReaderAt, size int64) (start, length int64, count uint64
 		return 0, 0, 0, archiveInvalid("the archive refers to a ZIP64 record that is missing")
 	}
 	if has64 {
+		if binary.LittleEndian.Uint32(locator[4:]) != 0 || binary.LittleEndian.Uint32(locator[16:]) != 1 {
+			return 0, 0, 0, archiveInvalid("archives split over several files are not supported")
+		}
 		offset := binary.LittleEndian.Uint64(locator[8:])
 		if offset > uint64(endOffset-zip64LocatorSize) || uint64(endOffset-zip64LocatorSize)-offset != zip64EndSize {
 			return 0, 0, 0, archiveInvalid("the ZIP64 end record is misplaced")
@@ -333,6 +337,10 @@ func readCentralHeader(data []byte) (entry *archiveEntry, rest []byte, special s
 	}
 	entry.compressed, entry.expanded, entry.header = int64(compressed), int64(expanded), int64(header)
 
+	const dosDirectory = 0x10
+	if u32(38)&dosDirectory != 0 && !strings.HasSuffix(entry.name, "/") {
+		special = "a directory whose name does not end in a slash"
+	}
 	mode := u32(38) >> 16
 	switch mode & 0o170000 {
 	case 0, 0o100000:
@@ -478,8 +486,42 @@ func checkLocalHeaders(r io.ReaderAt, directoryStart int64, entries []*archiveEn
 			continue
 		}
 		previousEnd = entry.data + entry.compressed
+		if flags&zipFlagDescriptor != 0 {
+			length, err := entry.descriptor(r, directoryStart)
+			if err != nil {
+				return nil, err
+			}
+			if length == 0 {
+				invalid("has a different size or checksum after its data")
+			}
+			previousEnd += length
+		}
 	}
 	return problems, nil
+}
+
+// descriptor returns the length of the data descriptor behind the entry's data,
+// or 0 when there is none that agrees with the directory. It may begin with a
+// signature, and its sizes may have 4 or 8 bytes.
+func (e *archiveEntry) descriptor(r io.ReaderAt, limit int64) (int64, error) {
+	start := e.data + e.compressed
+	found := make([]byte, min(24, limit-start))
+	if err := readAt(r, found, start); err != nil {
+		return 0, err
+	}
+	for _, signature := range [][]byte{binary.LittleEndian.AppendUint32(nil, zipDescriptorSignature), nil} {
+		short := binary.LittleEndian.AppendUint32(bytes.Clone(signature), e.crc)
+		long := binary.LittleEndian.AppendUint64(bytes.Clone(short), uint64(e.compressed))
+		long = binary.LittleEndian.AppendUint64(long, uint64(e.expanded))
+		short = binary.LittleEndian.AppendUint32(short, uint32(e.compressed))
+		short = binary.LittleEndian.AppendUint32(short, uint32(e.expanded))
+		for _, want := range [][]byte{long, short} {
+			if bytes.HasPrefix(found, want) {
+				return int64(len(want)), nil
+			}
+		}
+	}
+	return 0, nil
 }
 
 // expand decompresses the entry into w. It fails unless the data is exactly as

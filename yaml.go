@@ -220,7 +220,7 @@ func decodeDocument(source string, profile yamlProfile) (*node, *yamlError) {
 	if len(document.Content) != 1 {
 		return &node{kind: kindNull, line: 1, column: 1}, nil
 	}
-	c := converter{profile: profile, restore: restore}
+	c := converter{profile: profile, restore: restore, lines: 1 + strings.Count(source, "\n") + strings.Count(source, "\r")}
 	return c.convert(document.Content[0], 1)
 }
 
@@ -342,6 +342,7 @@ type converter struct {
 	profile yamlProfile
 	restore *strings.Replacer
 	nodes   int
+	lines   int // an empty value at the end is placed after the last one
 }
 
 func (c *converter) convert(in *yamlv3.Node, depth int) (*node, *yamlError) {
@@ -363,7 +364,7 @@ func (c *converter) convert(in *yamlv3.Node, depth int) (*node, *yamlError) {
 	if in.Anchor != "" && !c.profile.aliases {
 		return fail("anchors are not permitted (&%s)", in.Anchor)
 	}
-	out := &node{line: in.Line, column: in.Column}
+	out := &node{line: min(in.Line, c.lines), column: in.Column}
 	tagged := in.Style&yamlv3.TaggedStyle != 0
 	switch in.Kind {
 	case yamlv3.SequenceNode:

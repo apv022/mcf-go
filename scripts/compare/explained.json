@@ -1,1 +1,50 @@
-{"packages": [], "answers": []}
+{
+  "packages": [
+    ["^python model: .*question_references: only in mcf-go$", "Models"],
+    ["model: (lesson|chapters|description|questions).*(hint|explanation|description|unit)?: missing in mcf-go$", "Models: empty strings"],
+    ["model: .*question_references\\[\\]\\.extensions: only in mcf-go$", "Models"],
+    ["model: bank: only in mcf-go$", "Models"],
+    ["^python model: .*: different value$", "YAML"],
+
+    ["^(npm|python|spec) crashes: ", "Crashes"],
+    ["(npm|python|spec) codes: ", "Codes"],
+
+    ["accepts: MCF_(ARCHIVE_|PATH_INVALID: unsafe entry name|SECURITY_POLICY_REJECTED: entries)", "Archives"],
+
+    ["^spec accepts: MCF_VERSION_UNSUPPORTED", "Version 1.2-rc.1"],
+    ["^(npm|python|spec) refuses: MCF_(YAML_INVALID|LESSON_FRONTMATTER_INVALID|ACTIVITY_HEADER_INVALID|QUESTION_YAML_INVALID): (while |MCF YAML permits|Custom YAML|Tags, anchors)", "YAML"],
+    ["^(python|spec) refuses: MCF_(SCHEMA_INVALID|LESSON_FRONTMATTER_INVALID): .*(not of type|not valid under|while scanning|#)", "YAML"],
+    ["^(python|spec) refuses: MCF_SCHEMA_INVALID: Required field ", "Models: empty strings"],
+    ["accepts: MCF_\\w+: .*(expected .*, found|a tab character|byte-order mark|control characters)", "YAML"],
+    ["^(python|spec) accepts: MCF_YAML_DUPLICATE_KEY", "YAML"],
+    ["^spec refuses: MCF_LANGUAGE_INVALID", "MCF 1.0"],
+
+    ["(refuses|accepts): MCF_LESSON_CONTENT_OUTSIDE_ACTIVITY", "Lesson grammar"],
+    ["refuses: MCF_ACTIVITY_(NESTED|UNTERMINATED)", "Lesson grammar"],
+    ["refuses: MCF_(QUESTION_TYPE_UNSUPPORTED: Unsupported question type None|ID_INVALID: Invalid identifier)", "Lesson grammar"],
+    ["accepts: MCF_ACTIVITY_UNTERMINATED: the code fence", "Lesson grammar"],
+    ["accepts: MCF_LESSON_FRONTMATTER_INVALID: a carriage return", "Lesson grammar"],
+    ["accepts: MCF_SCHEMA_INVALID: a lesson needs at least one activity", "Lesson grammar"],
+    ["^spec accepts: MCF_(QUESTION_(YAML|FIELDS)_INVALID|ID_INVALID: bank)", "Question references"],
+    ["^spec refuses: MCF_QUESTION_POOL_INVALID", "Question references"],
+
+    ["refuses: MCF_FILE_MISSING: Referenced file does not exist", "Links and media"],
+    ["accepts: MCF_(ASSET_REFERENCE_UNRESOLVED|SECURITY_POLICY_REJECTED: this URI|PATH_TRAVERSAL: the reference|PATH_INVALID: not a permitted relative)", "Links and media"],
+    ["accepts: MCF_FILE_MISSING", "Links and media"],
+
+    ["^npm accepts: MCF_(SCHEMA_INVALID|LESSON_FRONTMATTER_INVALID|ACTIVITY_HEADER_INVALID|QUESTION_FIELDS_INVALID|COMPLETION_INVALID|RUBRIC_INVALID|ID_INVALID|QUESTION_POOL_INVALID)", "Schema rules that mcf-npm lacks"],
+    ["^python accepts: MCF_(QUESTION_FIELDS_INVALID|ACTIVITY_HEADER_INVALID|COMPLETION_INVALID|RUBRIC_INVALID|ID_DUPLICATE|QUESTION_ANSWER_REFERENCE_INVALID)", "Rules that mcf-python lacks"],
+    ["^python accepts: MCF_LANGUAGE_INVALID", "Rules that mcf-python lacks"],
+    ["^python refuses: MCF_PACKAGE_KIND_UNSUPPORTED: Unsupported kind", "Rules that mcf-python lacks"],
+    ["^python refuses: MCF_ACTIVITY_HEADER_INVALID: Invalid fields for activity type", "Rules that mcf-python lacks"],
+    ["^spec accepts: MCF_(ID_DUPLICATE|RUBRIC_INVALID|COMPLETION_INVALID)", "Rules that the reference checker lacks"]
+  ],
+  "answers": [
+    ["^(essay|open_response): ", "Counting"],
+    ["^numeric: complete$", "Numbers"],
+    ["^numeric: correct, earned$", "Numbers"],
+    ["^(matching|ordering): earned$", "Incomplete answers"],
+    ["^matching: refused here$", "Incomplete answers"],
+    ["^short_answer: ", "Short answers"]
+  ]
+}

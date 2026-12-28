@@ -525,6 +525,11 @@ func Pack(src Source, w io.Writer) error {
 	slices.Sort(names)
 	archive := zip.NewWriter(w)
 	total := int64(0)
+	var compressed bytes.Buffer
+	deflater, err := flate.NewWriter(&compressed, flate.BestCompression)
+	if err != nil {
+		return err
+	}
 	for _, name := range names {
 		data, err := (&files{fsys: fsys}).read(name, limits.EntryBytes)
 		if err != nil {
@@ -533,11 +538,8 @@ func Pack(src Source, w io.Writer) error {
 		if total += int64(len(data)); total > limits.TotalBytes {
 			return fmt.Errorf("mcf: the package is larger than %d bytes", limits.TotalBytes)
 		}
-		var compressed bytes.Buffer
-		deflater, err := flate.NewWriter(&compressed, flate.BestCompression)
-		if err != nil {
-			return err
-		}
+		compressed.Reset()
+		deflater.Reset(&compressed)
 		if _, err := deflater.Write(data); err != nil {
 			return err
 		}

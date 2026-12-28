@@ -27,11 +27,14 @@ var mcf = (() => {
     return atMost(difference, [relative[0] * magnitude(answer[0]), relative[1] + answer[1]]);
   }
 
-  // "12.5 m/s" to { value: 12.5, unit: "m/s" }, or null.
-  function parseNumber(text) {
+  // "12.5 m/s" to { value: 12.5, unit: "m/s" }, or null. Text after the number
+  // is a unit only when the question has one.
+  function parseNumber(text, expectedUnit) {
     const match = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?/i.exec(text.trim());
     if (!match || !Number.isFinite(Number(match[0]))) return null;
-    return { value: Number(match[0]), unit: text.trim().slice(match[0].length).trim() };
+    const unit = text.trim().slice(match[0].length);
+    if (/^[.,\d]/.test(unit) || (unit !== "" && expectedUnit === "")) return null;
+    return { value: Number(match[0]), unit: unit.trim() };
   }
 
   const fold = (text) => text.toUpperCase().toLowerCase();
@@ -108,9 +111,10 @@ var mcf = (() => {
       case "true_false":
         return { complete: true, ...all(String(response) === String(q.answer)), selected: [] };
       case "numeric": {
-        const parsed = parseNumber(String(response));
+        const unit = (q.unit ?? "").trim();
+        const parsed = parseNumber(String(response), unit);
         if (!parsed) return none;
-        const unitFits = parsed.unit === "" || parsed.unit === (q.unit ?? "").trim();
+        const unitFits = parsed.unit === "" || parsed.unit === unit;
         return { complete: true, ...all(unitFits && withinTolerance(q, parsed.value)), selected: [] };
       }
       case "short_answer": {

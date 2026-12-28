@@ -481,8 +481,14 @@
    },
    {
     "response": "0.3 kg",
-    "complete": true,
-    "correct": false,
+    "complete": false,
+    "correct": null,
+    "earned": 0
+   },
+   {
+    "response": "0,3",
+    "complete": false,
+    "correct": null,
     "earned": 0
    }
   ]

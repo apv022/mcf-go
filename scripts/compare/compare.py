@@ -3,7 +3,10 @@
 where they disagree. Development only: it needs Node, a built mcf-npm checkout,
 and a Python with the dependencies of mcf-python.
 
-  compare.py --npm DIR --python DIR [--mutations N] [--seed S] [--show N] PATH...
+  compare.py --npm DIR --python DIR --spec DIR [--mutations N] [--seed S] [--show N] PATH...
+
+DIR is a checkout of mcf-npm, mcf-python or mcf-spec, whose reference checker is
+the fourth opinion.
 
 A PATH is a package, a folder that is searched for packages, or a folder of
 testdata cases (*.txt). With --mutations, N damaged copies of the small packages
@@ -204,10 +207,11 @@ def differences(a, b, at=""):
         yield f"{at}: different value"
 
 
-def verdict(result):
-    if "crash" in result:
-        return "crash"
-    return "accepted" if result["valid"] else result["codes"][0]
+def shape(result):
+    """The first finding without file names, quoted source text and numbers."""
+    text = re.sub(r"^(?:.*?(?=\bMCF_))", "", result["shown"][0].split("\n")[0])
+    text = re.sub(r"'.*'|\".*\"|`.*`|\{.*\}|\S*/\S*", "...", text)
+    return re.sub(r"[\w.\[\]]*\[\d+\][\w.\[\]]*:? ?|\d+|: \S+$", "#", text)[:110]
 
 
 class Findings:
@@ -232,6 +236,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--npm", required=True)
     parser.add_argument("--python", required=True)
+    parser.add_argument("--spec", required=True)
     parser.add_argument("--mutations", type=int, default=0)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--show", type=int, default=2, help="examples printed for each unexplained group")
@@ -254,34 +259,45 @@ def main():
         run = {
             "go": ([str(program)], {}),
             "npm": (["node", str(HERE / "dump.mjs"), args.npm], {}),
+            "spec": ([sys.executable, str(HERE / "dump_spec.py"), args.spec], {}),
             "python": ([sys.executable, str(HERE / "dump.py")], {"env": os.environ | {"PYTHONPATH": str(Path(args.python) / "src"), "PYTHONDONTWRITEBYTECODE": "1"}}),
         }
         names = "".join(f"{item}\n" for item in packages)
         with concurrent.futures.ThreadPoolExecutor() as pool:
-            jobs = {tool: pool.submit(lines, command + ([] if tool == "python" else ["packages"]), names, **options) for tool, (command, options) in run.items()}
+            jobs = {tool: pool.submit(lines, command + (["packages"] if tool in {"go", "npm"} else []), names, **options) for tool, (command, options) in run.items()}
             results = {tool: job.result() for tool, job in jobs.items()}
 
         packages_found, asked, agreed = Findings(explained["packages"]), [], collections.Counter()
-        for package, go, npm, python in zip(packages, results["go"], results["npm"], results["python"]):
+        for package, go, npm, python, spec in zip(packages, *(results[tool] for tool in ("go", "npm", "python", "spec"))):
             if "crash" in go:
                 packages_found.add("go: crash", f"{package}: {go['crash']}")
                 continue
-            for tool, other in (("npm", npm), ("python", python)):
-                mine, theirs = verdict(go), verdict(other)
-                if "crash" in other or go["valid"] != other["valid"]:
-                    packages_found.add(f"{tool}: {mine} here, {theirs} there", f"{package}: {(go['shown'] or other.get('shown') or [other.get('crash')])[0][:200]!r}")
+            for tool, other in (("npm", npm), ("python", python), ("spec", spec)):
+                shown = lambda result: (result.get("shown") or [""])[0].replace("\n", " ")[:200]
+                if "crash" in other:
+                    packages_found.add(f"{tool} crashes: {re.sub(r'[^A-Za-z ]+', ' ', other['crash'])[:60]}", f"{package}: {shown(go)}")
+                elif go["valid"] and not other["valid"]:
+                    packages_found.add(f"{tool} refuses: {shape(other)}", f"{package}: {shown(other)}")
+                elif other["valid"] and not go["valid"]:
+                    packages_found.add(f"{tool} accepts: {shape(go)}", f"{package}: {shown(go)}")
                 elif not go["valid"]:
                     agreed[tool, "refused by both"] += 1
-                    if not set(go["codes"]) & set(other["codes"]):
-                        packages_found.add(f"{tool} codes: {mine} here, {theirs} there", f"{package}: {go['shown'][0][:200]}")
+                    # Where the specification's checker supports a code that is
+                    # given here, a different one elsewhere is not a finding.
+                    if set(go["codes"]) & set(spec.get("codes", ())) and tool != "spec":
+                        agreed[tool, "refused by both, here with a code of the reference checker"] += 1
+                    elif not set(go["codes"]) & set(other["codes"]):
+                        packages_found.add(f"{tool} codes: {go['codes'][0]} here, {other['codes'][0]} there", f"{package}: {shown(go)}")
                     else:
                         agreed[tool, "refused by both with a code in common"] += 1
-                else:
+                elif "model" in other:
                     found = set(differences(go["model"], other["model"]))
                     agreed[tool, "accepted by both"] += 1
                     agreed[tool, "accepted by both with the same model"] += not found
                     for item in found:
                         packages_found.add(f"{tool} model: {item}", str(package))
+                else:
+                    agreed[tool, "accepted by both"] += 1
             if go["valid"] and len(asked) < 60000:
                 for question in questions(go["model"]):
                     asked += [{"question": question, "response": response} for response in answers(question, rng)]
