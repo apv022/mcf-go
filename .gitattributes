@@ -1,0 +1,4 @@
+# These bytes are compared or hashed.
+testdata/** -text
+schemas/** -text
+reader/** -text

@@ -1,0 +1,3 @@
+The MCF 1.0 and 1.1 conformance corpus, copied by scripts/update-corpus.sh. Do not edit.
+repository: https://github.com/apv022/mcf-spec
+commit: 4941858a4a986bfb02a8645ce362964cea2fbfd6

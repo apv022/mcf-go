@@ -555,11 +555,21 @@ func (c *command) conformance() error {
 			return err
 		}
 	} else {
-		for _, group := range report.Groups {
-			fmt.Fprintf(c.stdout, "%-20s %3d passed, %d failed\n", group.Name, group.Passed, group.Failed)
+		var groups []string
+		passed, failed := map[string]int{}, map[string]int{}
+		for _, item := range report.Cases {
+			if !slices.Contains(groups, item.Group) {
+				groups = append(groups, item.Group)
+			}
+			if item.Problem == "" {
+				passed[item.Group]++
+				continue
+			}
+			failed[item.Group]++
+			fmt.Fprintf(c.stderr, "FAIL %s: %s: %s\n", item.File, item.Name, item.Problem)
 		}
-		for _, failure := range report.Failures {
-			fmt.Fprintln(c.stderr, "FAIL", failure)
+		for _, group := range groups {
+			fmt.Fprintf(c.stdout, "%-20s %3d passed, %d failed\n", group, passed[group], failed[group])
 		}
 		fmt.Fprintf(c.stdout, "%-20s %3d passed, %d failed\n", "total", report.Passed, report.Failed)
 	}

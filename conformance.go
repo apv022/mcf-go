@@ -1,39 +1,41 @@
 package mcf
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"maps"
 	"path"
 	"slices"
 	"strings"
-	"testing/fstest"
 )
 
 // ConformanceReport is the outcome of a run of the MCF conformance corpus.
 type ConformanceReport struct {
-	Groups   []ConformanceGroup `json:"groups"`
-	Passed   int                `json:"passed"`
-	Failed   int                `json:"failed"`
-	Failures []string           `json:"failures"`
+	Passed int               `json:"passed"`
+	Failed int               `json:"failed"`
+	Cases  []ConformanceCase `json:"cases"`
 }
 
-// ConformanceGroup counts the cases of one part of the corpus.
-type ConformanceGroup struct {
-	Name   string `json:"name"`
-	Passed int    `json:"passed"`
-	Failed int    `json:"failed"`
+// ConformanceCase is the outcome of one case.
+type ConformanceCase struct {
+	File    string `json:"file"` // corpus file that states the case
+	Group   string `json:"group"`
+	Name    string `json:"name"`
+	Problem string `json:"problem,omitempty"` // empty when the case passed
 }
 
-// Conformance runs every case of the canonical corpus in a checkout of the
-// mcf-spec repository against this implementation: the embedded schemas, each
-// case file, each diagnostic trigger, the valid and invalid packages, and the
-// writer round trip. The error reports a corpus that cannot be read.
+// Conformance runs every MCF 1.0 and 1.1 case of a checkout of the mcf-spec
+// repository against this implementation: the embedded schemas, each case
+// file, each diagnostic trigger, the valid and invalid packages, and the writer
+// round trip. The error reports a corpus that cannot be read.
 func Conformance(ctx context.Context, spec fs.FS) (*ConformanceReport, error) {
-	r := &conformanceRun{ctx: ctx, spec: spec, report: &ConformanceReport{Failures: []string{}}}
+	r := &conformanceRun{ctx: ctx, spec: spec, report: &ConformanceReport{Cases: []ConformanceCase{}}}
 	if err := r.run(); err != nil {
 		return nil, err
 	}
@@ -46,19 +48,13 @@ type conformanceRun struct {
 	report *ConformanceReport
 }
 
-func (r *conformanceRun) result(group, name, problem string) {
-	if len(r.report.Groups) == 0 || r.report.Groups[len(r.report.Groups)-1].Name != group {
-		r.report.Groups = append(r.report.Groups, ConformanceGroup{Name: group})
-	}
-	g := &r.report.Groups[len(r.report.Groups)-1]
+func (r *conformanceRun) result(file, group, name, problem string) {
+	r.report.Cases = append(r.report.Cases, ConformanceCase{file, group, name, problem})
 	if problem == "" {
-		g.Passed++
 		r.report.Passed++
-		return
+	} else {
+		r.report.Failed++
 	}
-	g.Failed++
-	r.report.Failed++
-	r.report.Failures = append(r.report.Failures, fmt.Sprintf("%s %s: %s", group, name, problem))
 }
 
 func (r *conformanceRun) load(name string) (*node, error) {
@@ -74,15 +70,18 @@ func (r *conformanceRun) load(name string) (*node, error) {
 }
 
 func (r *conformanceRun) run() error {
-	suite, err := r.load("conformance/suite.yaml")
+	const suiteFile = "conformance/suite.yaml"
+	suite, err := r.load(suiteFile)
 	if err != nil {
 		return err
 	}
-	file := func(name string) (*node, error) {
-		if suite.get(name).text() == "" {
-			return nil, fmt.Errorf("conformance/suite.yaml does not name its %s", name)
+	file := func(name string) (string, *node, error) {
+		path := suite.get(name).text()
+		if path == "" {
+			return "", nil, fmt.Errorf("%s does not name its %s", suiteFile, name)
 		}
-		return r.load(suite.get(name).text())
+		n, err := r.load(path)
+		return path, n, err
 	}
 
 	// Every schema must be the one this library enforces.
@@ -91,8 +90,9 @@ func (r *conformanceRun) run() error {
 		return err
 	}
 	for _, name := range names {
-		if editions[path.Base(path.Dir(name))] == nil {
-			continue // a version this library does not read
+		directory := path.Base(path.Dir(name))
+		if directory != "1.0" && directory != "1.1" {
+			continue // a later version has a suite of its own
 		}
 		published, err := fs.ReadFile(r.spec, name)
 		if err != nil {
@@ -103,18 +103,18 @@ func (r *conformanceRun) run() error {
 		if !bytes.Equal(published, embedded) {
 			problem = "differs from the embedded copy"
 		}
-		r.result("schema", name, problem)
+		r.result(name, "schema", path.Base(name), problem)
 	}
 
-	catalog, err := file("error_catalog")
+	catalogFile, catalog, err := file("error_catalog")
 	if err != nil {
 		return err
 	}
-	questions, err := file("question_cases")
+	questionsFile, questions, err := file("question_cases")
 	if err != nil {
 		return err
 	}
-	diagnostics, err := file("diagnostic_cases")
+	diagnosticsFile, diagnostics, err := file("diagnostic_cases")
 	if err != nil {
 		return err
 	}
@@ -126,13 +126,15 @@ func (r *conformanceRun) run() error {
 			return fmt.Errorf("diagnostic case %s: %w", code, err)
 		}
 		triggered[code] = true
-		r.result("diagnostic", code, missingCodes([]string{code}, found))
+		r.result(diagnosticsFile, "diagnostic", c.get("probe").text()+" "+code, missingCodes([]string{code}, found))
 	}
 	for _, group := range []string{"errors", "warnings"} {
 		for _, entry := range catalog.get(group).list() {
-			if code := entry.get("code").text(); !triggered[code] {
-				r.result("diagnostic", code, "the corpus has no trigger for this code")
+			code, problem := entry.get("code").text(), ""
+			if !triggered[code] {
+				problem = "no diagnostic case triggers this code"
 			}
+			r.result(catalogFile, "error catalog", code, problem)
 		}
 	}
 
@@ -151,7 +153,7 @@ func (r *conformanceRun) run() error {
 		{"capability", "capability_cases", func(c *node) bool { return schemaFor("1.1/capabilities.schema.json").accepts(c.get("value")) }},
 	}
 	for _, s := range simple {
-		cases, err := file(s.file)
+		casesFile, cases, err := file(s.file)
 		if err != nil {
 			return err
 		}
@@ -160,29 +162,29 @@ func (r *conformanceRun) run() error {
 			if want := c.get("valid"); want == nil || want.bool != s.accepts(c) {
 				problem = fmt.Sprintf("expected valid=%v", want.value())
 			}
-			r.result(s.group, caseName(c, i), problem)
+			r.result(casesFile, s.group, caseName(c, i), problem)
 		}
 	}
 
-	rich, err := file("rich_content_cases")
+	richFile, rich, err := file("rich_content_cases")
 	if err != nil {
 		return err
 	}
 	for i, c := range rich.get("cases").list() {
-		r.result("rich content", caseName(c, i), richContentCase(c))
+		r.result(richFile, "rich content", caseName(c, i), richContentCase(c))
 	}
 
 	for i, c := range questions.get("cases").list() {
-		r.result("question", caseName(c, i), expectCodes(c, r.object(func(p *parser) {
+		r.result(questionsFile, "question", caseName(c, i), expectCodes(c, r.object(func(p *parser) {
 			p.question(c.get("question"), "question", map[string]bool{}, nil)
 		})))
 	}
-	activities, err := file("activity_cases")
+	activitiesFile, activities, err := file("activity_cases")
 	if err != nil {
 		return err
 	}
 	for i, c := range activities.get("cases").list() {
-		r.result("activity", caseName(c, i), expectCodes(c, r.object(func(p *parser) { p.activityHeader(c.get("activity"), "activity") })))
+		r.result(activitiesFile, "activity", caseName(c, i), expectCodes(c, r.object(func(p *parser) { p.activityHeader(c.get("activity"), "activity") })))
 	}
 
 	for _, c := range suite.get("valid").list() {
@@ -195,7 +197,7 @@ func (r *conformanceRun) run() error {
 		if len(found) > 0 {
 			problem = "expected no errors, got " + strings.Join(found, ", ")
 		}
-		r.result("valid package", name, problem)
+		r.result(suiteFile, "valid package", name, problem)
 	}
 	for _, c := range suite.get("invalid").list() {
 		name := c.get("path").text()
@@ -203,7 +205,7 @@ func (r *conformanceRun) run() error {
 		if err != nil {
 			return err
 		}
-		r.result("invalid package", name, expectCodes(c, found))
+		r.result(suiteFile, "invalid package", name, expectCodes(c, found))
 	}
 	for _, c := range suite.get("roundtrip").list() {
 		name := c.get("path").text()
@@ -211,7 +213,7 @@ func (r *conformanceRun) run() error {
 		if err != nil {
 			return err
 		}
-		r.result("round trip", name, roundTrip(n))
+		r.result(suiteFile, "round trip", name, roundTrip(n))
 	}
 	return nil
 }
@@ -302,7 +304,7 @@ func (r *conformanceRun) object(check func(*parser)) []string {
 
 func (r *conformanceRun) objectWith(supported []string, check func(*parser)) []string {
 	diags := &collector{limit: 100}
-	check(&parser{ctx: r.ctx, limits: DefaultLimits(), supported: supported, diags: diags, edition: editions["1.1"], files: &files{fsys: fstest.MapFS{}}})
+	check(&parser{ctx: r.ctx, limits: DefaultLimits(), supported: supported, diags: diags, edition: editions["1.1"], files: &files{fsys: &archiveFS{children: map[string][]string{".": nil}}}})
 	return codesOf(diags.list, true)
 }
 
@@ -345,19 +347,22 @@ func (r *conformanceRun) sourceCodes(src Source, opt Options) ([]string, error) 
 	return codesOf(result.Diagnostics, false), nil
 }
 
-// minimalPackage is a valid lesson package that a probe can damage.
+// minimalPackage is a valid lesson package with some files replaced or added.
 func minimalPackage(edit map[string]string) Source {
-	files := fstest.MapFS{}
-	base := map[string]string{
-		"manifest.yaml": "mcf: '1.1'\nkind: lesson\nid: example\ntitle: Example\nlanguage: en\nentry: lesson.mcf\n",
-		"lesson.mcf":    "---\nid: lesson\ntitle: Lesson\n---\n:::mcf-activity\ntype: notes\nid: notes\n:::\nText.\n:::mcf-end\n",
+	contents := map[string]string{
+		manifestFile: "mcf: '1.1'\nkind: lesson\nid: example\ntitle: Example\nlanguage: en\nentry: lesson.mcf\n",
+		"lesson.mcf": "---\nid: lesson\ntitle: Lesson\n---\n:::mcf-activity\ntype: notes\nid: notes\n:::\nText.\n:::mcf-end\n",
 	}
-	for _, set := range []map[string]string{base, edit} {
-		for name, text := range set {
-			files[name] = &fstest.MapFile{Data: []byte(text)}
+	maps.Copy(contents, edit)
+	var archive bytes.Buffer
+	w := zip.NewWriter(&archive)
+	for _, name := range sortedKeys(contents) {
+		if entry, err := w.Create(name); err == nil {
+			_, _ = io.WriteString(entry, contents[name]) // a bytes.Buffer does not fail
 		}
 	}
-	return OpenFS(files, "example")
+	_ = w.Close()
+	return OpenZip(bytes.NewReader(archive.Bytes()), int64(archive.Len()), "example")
 }
 
 // probe runs one diagnostic trigger and returns every code it produced. Where
