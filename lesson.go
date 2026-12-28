@@ -1,7 +1,12 @@
 package mcf
 
 import (
+	"bytes"
 	"strings"
+
+	"github.com/yuin/goldmark/ast"
+	gmparser "github.com/yuin/goldmark/parser"
+	"github.com/yuin/goldmark/text"
 )
 
 // This file splits a .mcf lesson into frontmatter, activities and fenced
@@ -28,9 +33,9 @@ type lexProblem struct {
 }
 
 // lexLesson parses the container grammar. A nil lesson means nothing usable was
-// found. In lenient mode, used for MCF 1.0 whose text defines no lexical
-// grammar, marker lines may carry trailing whitespace.
-func lexLesson(source string, lenient bool) (*lexedLesson, []lexProblem) {
+// found. In MCF 1.0, whose text defines no lexical grammar, marker lines may
+// carry trailing whitespace.
+func lexLesson(source string, edition *edition) (*lexedLesson, []lexProblem) {
 	var problems []lexProblem
 	report := func(code string, line int, message string) {
 		problems = append(problems, lexProblem{code, line, message})
@@ -42,7 +47,7 @@ func lexLesson(source string, lenient bool) (*lexedLesson, []lexProblem) {
 	}
 	lines := strings.Split(source, "\n")
 	is := func(i int, marker string) bool {
-		if lenient {
+		if edition.legacy {
 			return strings.TrimRight(lines[i], " \t") == marker
 		}
 		return lines[i] == marker
@@ -87,6 +92,7 @@ func lexLesson(source string, lenient bool) (*lexedLesson, []lexProblem) {
 			}
 			var fence *fenceOpening
 			fenceLine := 0
+			opens := edition.newFences(lines)
 			at = closing + 1
 			for ; at < len(lines); at++ {
 				if fence != nil {
@@ -101,7 +107,7 @@ func lexLesson(source string, lenient bool) (*lexedLesson, []lexProblem) {
 				if is(at, ":::mcf-activity") {
 					report("MCF_ACTIVITY_NESTED", at+1, "an activity cannot start inside another activity")
 				}
-				if fence = openFence(lines[at]); fence != nil {
+				if fence = opens(at); fence != nil {
 					fenceLine = at + 1
 				}
 			}
@@ -198,8 +204,9 @@ type block struct {
 
 // splitBlocks separates the MCF fences in an activity body from the Markdown
 // around them. Fences whose info string is not in names stay Markdown.
-func splitBlocks(body []string, firstLine int, names map[string]bool) []block {
+func splitBlocks(body []string, firstLine int, edition *edition) []block {
 	var blocks []block
+	opens := edition.newFences(body)
 	start := 0
 	flush := func(end int) {
 		if end > start {
@@ -207,7 +214,7 @@ func splitBlocks(body []string, firstLine int, names map[string]bool) []block {
 		}
 	}
 	for i := 0; i < len(body); i++ {
-		fence := openFence(body[i])
+		fence := opens(i)
 		if fence == nil {
 			continue
 		}
@@ -215,7 +222,7 @@ func splitBlocks(body []string, firstLine int, names map[string]bool) []block {
 		for end < len(body) && !fence.closes(body[end]) {
 			end++
 		}
-		if names[fence.info] && end < len(body) {
+		if edition.fences[fence.info] && end < len(body) && (fence.marker == '`' || !edition.blocks) {
 			flush(i)
 			content := make([]string, end-i-1)
 			for j, line := range body[i+1 : end] {
@@ -234,3 +241,88 @@ func splitBlocks(body []string, firstLine int, names map[string]bool) []block {
 	flush(len(body))
 	return blocks
 }
+
+// fenceFinder returns the fence that opens on line i, or nil. It is called with
+// the lines of a body in order, except those inside a fence that it returned.
+type fenceFinder func(i int) *fenceOpening
+
+// newFences returns the finder for these lines.
+func (e *edition) newFences(lines []string) fenceFinder {
+	if e.blocks {
+		return (&topFences{lines: lines, start: -1}).open
+	}
+	return func(i int) *fenceOpening { return openFence(lines[i]) }
+}
+
+// topFences finds the fences of a body itself. A line may look like a fence but
+// belong to a list item or an HTML block (MCF 1.2-rc.1 section 10, rule 12).
+// Where that is possible, a CommonMark parser decides.
+type topFences struct {
+	lines []string
+	start int          // no block is open before this line; -1: the next line to come
+	html  bool         // an HTML block may be open
+	known map[int]bool // the fences found by the parser up to line until
+	until int
+}
+
+func (t *topFences) open(i int) *fenceOpening {
+	if t.start < 0 {
+		t.start, t.html = i, false
+	}
+	line := t.lines[i]
+	if fence := openFence(line); fence != nil {
+		if (fence.indent > 0 || t.html) && !t.isTop(i) {
+			return nil
+		}
+		t.start = -1
+		return fence
+	}
+	if strings.HasPrefix(strings.TrimLeft(line, " "), "<") {
+		t.html = true
+	} else if !t.html && t.fresh(i) {
+		t.start = i
+	}
+	return nil
+}
+
+// fresh reports a line that ends everything before it except an HTML block: one
+// that has no indentation and follows a blank line.
+func (t *topFences) fresh(i int) bool {
+	return t.lines[i] != "" && t.lines[i][0] != ' ' && t.lines[i][0] != '\t' && i > 0 && strings.Trim(t.lines[i-1], " \t") == ""
+}
+
+func (t *topFences) isTop(i int) bool {
+	if i >= t.until {
+		end := i + 1
+		for end < len(t.lines) && t.lines[end] != ":::mcf-end" && (t.html || !t.fresh(end)) {
+			end++
+		}
+		t.known, t.until = map[int]bool{}, end
+		source := []byte(strings.Join(t.lines[t.start:end], "\n"))
+		at, line := 0, t.start
+		for child := blockParser.Parse(text.NewReader(source)).FirstChild(); child != nil; child = child.NextSibling() {
+			fence, ok := child.(*ast.FencedCodeBlock)
+			if !ok {
+				continue
+			}
+			offset := 0
+			if fence.Info != nil {
+				offset = fence.Info.Segment.Start
+			} else if fence.Lines().Len() > 0 {
+				offset = max(0, fence.Lines().At(0).Start-1)
+				for offset > 0 && source[offset] != '\n' { // the indentation is not part of the line
+					offset--
+				}
+			} else {
+				continue // nothing is inside
+			}
+			line += bytes.Count(source[at:offset], []byte("\n"))
+			at = offset
+			t.known[line] = true
+		}
+	}
+	return t.known[i]
+}
+
+// blockParser finds the block structure of Markdown and leaves its text alone.
+var blockParser = gmparser.NewParser(gmparser.WithBlockParsers(gmparser.DefaultBlockParsers()...))

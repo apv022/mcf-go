@@ -123,6 +123,9 @@ type yamlProfile struct {
 	// aliases permits anchors and aliases. MCF 1.0 asks only for valid YAML;
 	// the restricted profile that forbids them arrived with MCF 1.1.
 	aliases bool
+	// plain reads unquoted scalars by section 4 of MCF 1.2, which names fewer
+	// forms than the YAML 1.2 core schema: True, 0x1F and 0o17 are strings.
+	plain bool
 	// search, when set, is how many more bytes may be parsed again to find the
 	// exact lines of errors.
 	search *int
@@ -430,6 +433,10 @@ func (c *converter) convert(in *yamlv3.Node, depth int) (*node, *yamlError) {
 			out.kind, out.str = kindString, text
 			return out, nil
 		}
+		if c.profile.plain && !plainScalar.MatchString(text) {
+			out.kind, out.str = kindString, text
+			return out, nil
+		}
 		if !resolveScalar(text, out) {
 			return fail("number %q is not finite", text)
 		}
@@ -445,6 +452,7 @@ func (c *converter) convert(in *yamlv3.Node, depth int) (*node, *yamlError) {
 var (
 	yamlInteger = regexp.MustCompile(`^(?:[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+)$`)
 	yamlFloat   = regexp.MustCompile(`^[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?$`)
+	plainScalar = regexp.MustCompile(`^(?:|~|null|true|false|[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$`)
 	yamlSpecial = regexp.MustCompile(`^(?:[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$`)
 )
 

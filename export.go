@@ -301,6 +301,14 @@ func readerFile(name string) string {
 	return string(data)
 }
 
+// figureScript returns the optional runtime for interactive figures, or "". It
+// is one self-contained file that replaces the content of every element
+// <div class="mcf-figure" data-figure="JSON">.
+var figureScript = sync.OnceValue(func() string {
+	data, _ := readerFiles.ReadFile("reader/figures.js")
+	return string(data)
+})
+
 var fontSource = regexp.MustCompile(`url\(fonts/([A-Za-z0-9_-]+\.woff2)\) format\("woff2"\),url\([^)]*\) format\("woff"\),url\([^)]*\) format\("truetype"\)`)
 
 // inlineKatexCSS puts the fonts into the stylesheet.

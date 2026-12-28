@@ -45,7 +45,7 @@ type Evaluation struct {
 
 // Feedback is the feedback of one selected option or item, as rich content.
 type Feedback struct {
-	Kind string `json:"kind"` // option, premise, response or item
+	Kind string `json:"kind"` // option, premise, response or item; check or case, with their position from 0 as ID
 	ID   string `json:"id"`
 	Text string `json:"text"`
 }
@@ -61,6 +61,9 @@ type Feedback struct {
 //	open_response     "text"
 //	matching          {"premise-id": "response-id", ...}
 //	ordering          ["item-id", ...]
+//
+// The types of MCF 1.2 (expression, matrix, manipulative, observation, code)
+// take the shapes that [Judge] describes.
 //
 // A nil, null or empty response is unanswered, not an error. The error reports
 // a response of the wrong shape or one that names an unknown option or item.
@@ -197,7 +200,13 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 			return bad("a number, optionally with a unit")
 		}
 		result.Complete = true
-		all((unit == "" || unit == strings.TrimSpace(q.Unit)) && q.withinTolerance(value))
+		fits := unit == "" || unit == strings.TrimSpace(q.Unit)
+		all(fits && withinTolerance(value, q.Answer, q.Tolerance))
+		if fits && !*result.Correct {
+			var j judgement
+			j.addCase(q, func(c *FeedbackCase, tolerance any) bool { return withinTolerance(value, c.Answer, tolerance) })
+			result.Feedback = append(result.Feedback, j.feedback...)
+		}
 
 	case "short_answer":
 		var text string
@@ -214,6 +223,14 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 		}
 		given := q.normalize(text)
 		all(slices.ContainsFunc(accepted, func(s string) bool { return q.normalize(s) == given }))
+		if !*result.Correct {
+			var j judgement
+			j.addCase(q, func(c *FeedbackCase, _ any) bool {
+				answer, _ := c.Answer.(string)
+				return q.normalize(answer) == given
+			})
+			result.Feedback = append(result.Feedback, j.feedback...)
+		}
 
 	case "matching":
 		matches := map[string]string{}
@@ -293,6 +310,35 @@ func Evaluate(q *Question, response json.RawMessage) (Evaluation, error) {
 			}
 		}
 		q.settleParts(right, len(answer), all, settle)
+
+	case "expression", "matrix", "manipulative", "observation", "code":
+		if string(response) == "[]" || string(response) == "{}" && q.Type != "manipulative" {
+			response = nil
+		}
+		j := judge(q, response)
+		if j.status == StatusInvalid {
+			return Evaluation{}, fmt.Errorf("question %s: %s", q.ID, j.problem)
+		}
+		if j.status == StatusUnanswered {
+			if result.Mode == EvaluationCompletion {
+				result.Earned = &earned
+			}
+			break
+		}
+		result.Feedback = append(result.Feedback, j.feedback...)
+		switch result.Mode {
+		case EvaluationAutomatic:
+			result.Complete = q.Type != "matrix" || !bytes.Contains(response, []byte("null"))
+			settle(j.status == StatusCorrect, j.fraction*q.Points)
+		case EvaluationCompletion:
+			result.Complete = j.status == StatusComplete
+			if result.Complete {
+				earned = q.Points
+			}
+			result.Earned = &earned
+		default:
+			result.Complete = true
+		}
 
 	default:
 		return Evaluation{}, fmt.Errorf("question %s: type %q is not supported", q.ID, q.Type)
@@ -437,21 +483,14 @@ func typedNumber(response json.RawMessage) (value float64, unit string, err erro
 // withinTolerance applies MCF 1.1 section 14.4. The arithmetic is exact on the
 // decimal values as written, so 0.4 is within 0.1 of 0.3 even though the nearest
 // binary fractions are not.
-func (q *Question) withinTolerance(value float64) bool {
-	answer, ok := q.Answer.(float64)
+func withinTolerance(value float64, expected, tolerance any) bool {
+	answer, ok := expected.(float64)
 	if !ok {
 		return false
 	}
 	difference := new(big.Rat).Sub(decimal(value), decimal(answer))
 	difference.Abs(difference)
-	absolute, relative := 0.0, 0.0
-	switch tolerance := q.Tolerance.(type) {
-	case float64:
-		absolute = tolerance
-	case map[string]any:
-		absolute, _ = tolerance["absolute"].(float64)
-		relative, _ = tolerance["relative"].(float64)
-	}
+	absolute, relative := tolerances(tolerance)
 	if difference.Cmp(decimal(absolute)) <= 0 {
 		return true
 	}

@@ -26,7 +26,7 @@ func Capabilities() CapabilityDocument {
 	return CapabilityDocument{
 		MCFCapabilities: "1.1",
 		Implementation:  Implementation{"mcf-go", Version},
-		MCFVersions:     sortedKeys(editions),
+		MCFVersions:     []string{"1.0", "1.1"},
 		Conformance:     []string{"validator", "reader", "writer", "package_reader", "full"},
 		PackageKinds:    []string{KindCourse, KindModule, KindLesson, KindQuestionBank, KindAssetCollection},
 		QuestionTypes:   current.questionTypes,
@@ -34,4 +34,23 @@ func Capabilities() CapabilityDocument {
 		Features:        []string{"archive", "accessibility_assets", "completion", "localization", "rubrics", "question_banks"},
 		Extensions:      []string{},
 	}
+}
+
+// Versions lists the versions of the format that Parse reads.
+func Versions() []string { return sortedKeys(editions) }
+
+// CandidateCapabilities describes the support for the release candidate of MCF
+// 1.2. Nobody can claim conformance to it, so it names no conformance class. Of
+// the features that MCF 1.2 adds, it lists those that work in an exported page;
+// figures do so only in a build that contains reader/figures.js. The library
+// judges the answers to every question type.
+func CandidateCapabilities() CapabilityDocument {
+	c := Capabilities()
+	c.MCFCapabilities, c.MCFVersions, c.Conformance = Candidate, Versions(), []string{}
+	c.QuestionTypes = editions[Candidate].questionTypes
+	c.Features = append(c.Features, "feedback_cases")
+	if figureScript() != "" {
+		c.Features = append(c.Features, "figure", "figure.plot", "figure.diagram", "figure.space", "figure.flow", "figure.timeline", "figure.circuit", "figure.table", "figure.model", "figure.data")
+	}
+	return c
 }

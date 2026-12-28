@@ -154,7 +154,7 @@ func writeLesson(lesson *Lesson, edition *edition) ([]byte, error) {
 	out.WriteString("---\n")
 	for i := range lesson.Activities {
 		a := &lesson.Activities[i]
-		header, err := fieldsOf(a, "content", "questions", "question_references")
+		header, err := fieldsOf(a, "content", "questions", "question_references", "blocks")
 		if err != nil {
 			return nil, err
 		}
@@ -170,7 +170,9 @@ func writeLesson(lesson *Lesson, edition *edition) ([]byte, error) {
 		}
 		out.WriteString(":::mcf-end\n")
 	}
-	lexed, problems := lexLesson(out.String(), false)
+	strict := *edition
+	strict.legacy = false
+	lexed, problems := lexLesson(out.String(), &strict)
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("mcf: %s: line %d: %s", lesson.Source, problems[0].line, problems[0].message)
 	}
@@ -187,14 +189,7 @@ func activityBody(a *Activity, edition *edition) (string, error) {
 		if _, ok := fences[line]; ok {
 			return fmt.Errorf("a question occurs twice: %s", line)
 		}
-		text := string(formatYAML(fields))
-		length := 3
-		for _, l := range strings.Split(text, "\n") {
-			l = strings.TrimSpace(l)
-			length = max(length, len(l)-len(strings.TrimLeft(l, "`"))+1)
-		}
-		fence := strings.Repeat("`", length)
-		fences[line] = fence + info + "\n" + text + fence
+		fences[line] = formatFence(info, fields)
 		return nil
 	}
 	for i := range a.Questions {
@@ -211,6 +206,9 @@ func activityBody(a *Activity, edition *edition) (string, error) {
 		}
 	}
 	for _, reference := range a.QuestionReferences {
+		if edition.blocks && fences[referencePlaceholder(reference)] != "" {
+			continue // the same question may be referred to twice
+		}
 		fields, err := fieldsOf(reference)
 		if err == nil {
 			err = add(referencePlaceholder(reference), "mcf-question-ref", fields)
@@ -218,6 +216,9 @@ func activityBody(a *Activity, edition *edition) (string, error) {
 		if err != nil {
 			return "", err
 		}
+	}
+	if edition.blocks {
+		return blocksBody(a, fences)
 	}
 	if a.Content == "" && len(fences) == 0 {
 		return "", nil
@@ -243,6 +244,81 @@ func activityBody(a *Activity, edition *edition) (string, error) {
 	}
 	if len(fences) > 0 {
 		return "", fmt.Errorf("the content has no placeholder line %s", sortedKeys(fences)[0])
+	}
+	return strings.Join(out, "\n"), nil
+}
+
+// formatFence writes a value as an MCF fence, with enough backticks for its text.
+func formatFence(info string, fields *node) string {
+	text := string(formatYAML(fields))
+	length := 3
+	for _, l := range strings.Split(text, "\n") {
+		l = strings.TrimSpace(l)
+		length = max(length, len(l)-len(strings.TrimLeft(l, "`"))+1)
+	}
+	fence := strings.Repeat("`", length)
+	return fence + info + "\n" + text + fence
+}
+
+// blocksBody writes the body of an MCF 1.2 activity. Blocks says what comes
+// where and Content how many blank lines are in between; they must agree.
+func blocksBody(a *Activity, fences map[string]string) (string, error) {
+	lines := strings.Split(a.Content, "\n")
+	var out []string
+	at := 0
+	blanks := func() {
+		for at < len(lines) && strings.Trim(lines[at], " \t") == "" {
+			out = append(out, lines[at])
+			at++
+		}
+	}
+	for i := range a.Blocks {
+		b := &a.Blocks[i]
+		blanks()
+		text, fence := b.Content, ""
+		switch b.Kind {
+		case BlockMarkdown:
+		case BlockQuestion:
+			text = questionPlaceholder(&Question{ID: b.ID})
+			fence = fences[text]
+			delete(fences, text)
+		case BlockQuestionReference:
+			text = referencePlaceholder(Reference{Bank: b.Bank, Question: b.Question})
+			fence = fences[text] // which may occur more than once
+		case BlockFigure, BlockSteps:
+			source := b.Figure
+			if b.Kind == BlockSteps {
+				source = b.Steps
+			}
+			n, err := blockNode(source)
+			if err != nil {
+				return "", fmt.Errorf("a %s block cannot be read: %w", b.Kind, err)
+			}
+			text, fence = blockPlaceholder(b.Kind, n.get("id").text()), formatFence("mcf-"+b.Kind, n)
+		default:
+			return "", fmt.Errorf("unknown block kind %q", b.Kind)
+		}
+		expected := strings.Split(text, "\n")
+		if at+len(expected) > len(lines) || !slices.Equal(lines[at:at+len(expected)], expected) {
+			return "", fmt.Errorf("the content does not have %q where the blocks have it", clip(expected[0]))
+		}
+		at += len(expected)
+		if b.Kind == BlockMarkdown {
+			out = append(out, expected...)
+		} else if fence == "" {
+			return "", fmt.Errorf("the question of a block does not exist: %s", text)
+		} else {
+			out = append(out, fence)
+		}
+	}
+	blanks()
+	if at < len(lines) {
+		return "", fmt.Errorf("the content goes on after the last block: %q", clip(lines[at]))
+	}
+	for line := range fences {
+		if !strings.HasPrefix(line, "<div data-mcf-question-ref=") {
+			return "", fmt.Errorf("no block stands for a question: %s", line)
+		}
 	}
 	return strings.Join(out, "\n"), nil
 }

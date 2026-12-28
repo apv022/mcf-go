@@ -37,6 +37,12 @@ type edition struct {
 	// compilers fixed the blank lines in its normalized content.
 	legacy bool
 
+	// blocks selects what MCF 1.2 adds: activities have ordered blocks with
+	// figures and worked examples (sections 28 and 31); plain YAML scalars have
+	// fewer special forms (4); only backtick fences of the body itself are MCF
+	// fences (10); and a fault stops the checks that depend on it (37.1).
+	blocks bool
+
 	questionSchema func(questionType string) *schema
 }
 
@@ -66,7 +72,25 @@ var editions = map[string]*edition{
 			}[questionType])
 		},
 	},
+	Candidate: {
+		version:       Candidate,
+		schemas:       "1.2",
+		activityTypes: []string{"notes", "practice", "assessment", "assignment"},
+		questionTypes: []string{"multiple_choice", "multiple_select", "true_false", "numeric", "short_answer", "essay", "open_response", "matching", "ordering", "expression", "matrix", "manipulative", "observation", "code"},
+		fences:        map[string]bool{"mcf-question": true, "mcf-question-ref": true, "mcf-figure": true, "mcf-steps": true},
+		blocks:        true,
+		questionSchema: func(questionType string) *schema {
+			return schemaFor("1.2/question.schema.json#" + firstText(map[string]string{
+				"multiple_choice": "multipleChoice", "multiple_select": "multipleSelect", "true_false": "trueFalse",
+				"short_answer": "shortAnswer", "open_response": "openResponse",
+			}[questionType], questionType))
+		},
+	},
 }
+
+// Candidate is the version string of the MCF 1.2 release candidate. A stable 1.2
+// will be another version.
+const Candidate = "1.2-rc.1"
 
 var packageKinds = map[string]string{ // kind to manifest schema definition
 	KindCourse: "course", KindModule: "module", KindLesson: "lesson",
@@ -89,7 +113,11 @@ type parser struct {
 	edition *edition
 	rubrics map[string]bool // package scope
 	assets  map[string]bool
-	err     error // first operational failure
+
+	assetFiles map[string]string // asset ID to its file, if that exists
+	errors     int               // error diagnostics reported so far
+	work       int               // operations left for evaluating figures and questions
+	err        error             // first operational failure
 
 	lineSearch int // see yamlProfile.search
 
@@ -125,6 +153,9 @@ func (p *parser) report(code, file string, at *node, object, format string, args
 }
 
 func (p *parser) reportAt(code, file string, line, column int, object, format string, args ...any) {
+	if severityOf(code) == SeverityError {
+		p.errors++
+	}
 	p.diags.add(Diagnostic{Code: code, Message: fmt.Sprintf(format, args...), File: p.prefix + file, Line: line, Column: column, ObjectID: object})
 }
 
@@ -139,7 +170,7 @@ func (p *parser) validate(s *schema, n *node, code, file, object string) bool {
 }
 
 func (p *parser) yamlProfile() yamlProfile {
-	return yamlProfile{maxDepth: p.limits.YAMLDepth, maxNodes: p.limits.YAMLNodes, aliases: p.edition != nil && p.edition.legacy, search: &p.lineSearch}
+	return yamlProfile{maxDepth: p.limits.YAMLDepth, maxNodes: p.limits.YAMLNodes, aliases: p.edition != nil && p.edition.legacy, plain: p.edition != nil && p.edition.blocks, search: &p.lineSearch}
 }
 
 // yaml parses text that must hold one mapping. code is the diagnostic for text
@@ -148,7 +179,7 @@ func (p *parser) yaml(text string, firstLine int, code, file string) *node {
 	n, err := parseYAML(text, firstLine, p.yamlProfile())
 	if err != nil {
 		switch {
-		case err.duplicate:
+		case err.duplicate && code != "MCF_FIGURE_YAML_INVALID" && code != "MCF_STEPS_INVALID":
 			code = "MCF_YAML_DUPLICATE_KEY"
 		case err.limit:
 			code = "MCF_SECURITY_POLICY_REJECTED"
@@ -198,6 +229,7 @@ func (p *parser) parse(src Source, expected string) (*Package, error) {
 		return nil, err
 	}
 	p.lineSearch = maxLineSearch
+	p.work = p.limits.Operations
 	pkg := p.manifest(expected)
 	if p.err != nil {
 		return nil, p.err
@@ -549,9 +581,11 @@ func (p *parser) checkAssets(n *node) {
 		}
 		return p.resolve(".", source, manifestFile, false)
 	}
+	p.assetFiles = map[string]string{}
 	for _, asset := range n.list() {
 		file, ok := check(asset)
 		if ok {
+			p.assetFiles[asset.get("id").text()] = file
 			p.integrity(asset, file)
 		}
 		check(asset.get("transcript"))
@@ -604,7 +638,7 @@ func (p *parser) lesson(file string) Lesson {
 		p.reportAt(frontInvalid, file, invalidUTF8Line(string(data)), 0, "", "source is not valid UTF-8")
 		return lesson
 	}
-	lexed, problems := lexLesson(string(data), p.edition.legacy)
+	lexed, problems := lexLesson(string(data), p.edition)
 	for _, problem := range problems {
 		p.reportAt(problem.code, file, problem.line, 0, "", "%s", problem.message)
 	}
@@ -623,10 +657,22 @@ func (p *parser) lesson(file string) Lesson {
 	p.decode(front, &lesson, file)
 	p.lessonsAt[file] = positionOf(front.get("id"))
 
-	scope := &lessonScope{file: file, rubrics: p.checkRubrics(front.get("rubrics"), file), activities: map[string]bool{}, questions: map[string]bool{}}
+	scope := &lessonScope{
+		file: file, rubrics: p.checkRubrics(front.get("rubrics"), file), activities: map[string]bool{}, questions: map[string]bool{},
+		blockIDs: map[string]bool{}, figures: map[string]*Figure{}, checks: map[string]bool{},
+	}
 	for i := range lexed.activities {
 		if activity := p.activity(&lexed.activities[i], scope); activity != nil {
 			lesson.Activities = append(lesson.Activities, *activity)
+		}
+	}
+	for _, check := range scope.later {
+		check()
+	}
+	for i := range lesson.Activities {
+		for j := range lesson.Activities[i].Questions {
+			q := &lesson.Activities[i].Questions[j]
+			q.figure = scope.figures[q.Figure]
 		}
 	}
 	if len(lexed.activities) == 0 && len(problems) == 0 {
@@ -645,6 +691,14 @@ type lessonScope struct {
 	activities map[string]bool
 	questions  map[string]bool
 	stopped    bool // an object was skipped, so its names are unknown
+
+	// MCF 1.2 only.
+	blocks         int                // figures and steps blocks so far
+	blockIDs       map[string]bool    // which they share
+	figures        map[string]*Figure // those whose shape is sound
+	figuresUnknown bool               // a figure was skipped, so its ID is unknown
+	checks         map[string]bool    // IDs of questions in steps, also in questions
+	later          []func()           // checks that need every figure of the lesson
 }
 
 func (p *parser) checkRubricReference(n *node, scope *lessonScope, object string) {
@@ -669,7 +723,7 @@ func (p *parser) checkCompletion(n *node, scope *lessonScope, object string, dep
 			if target := item.get("activity"); target.text() != "" && !scope.activities[target.str] {
 				p.report("MCF_COMPLETION_REFERENCE_UNRESOLVED", scope.file, target, object, "activity %q is not in this lesson", clip(target.str))
 			}
-			if target := item.get("question"); target.text() != "" && !scope.questions[target.str] {
+			if target := item.get("question"); target.text() != "" && (!scope.questions[target.str] || scope.checks[target.str]) {
 				p.report("MCF_COMPLETION_REFERENCE_UNRESOLVED", scope.file, target, object, "question %q is not in this lesson", clip(target.str))
 			}
 		}
@@ -724,11 +778,22 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 	}
 	var content []string
 	count := 0
-	for _, b := range splitBlocks(body, bodyLine, p.edition.fences) {
+	add := func(b Block) {
+		if p.edition.blocks {
+			activity.Blocks = append(activity.Blocks, b)
+		}
+	}
+	if p.edition.blocks {
+		activity.Blocks = []Block{}
+	}
+	for _, b := range splitBlocks(body, bodyLine, p.edition) {
 		switch b.fence {
 		case "":
 			content = append(content, b.text)
 			p.richReferences(b.text, file, id, b.line, 0)
+			if text := trimBlankLines(b.text); text != "" {
+				add(Block{Kind: BlockMarkdown, Content: text})
+			}
 		case "mcf-question":
 			count++
 			n := p.yaml(b.text, b.line, "MCF_QUESTION_YAML_INVALID", file)
@@ -742,6 +807,7 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 			}
 			activity.Questions = append(activity.Questions, *q)
 			content = append(content, p.placeholder(questionPlaceholder(q))...)
+			add(Block{Kind: BlockQuestion, ID: q.ID})
 		case "mcf-question-ref":
 			count++
 			n := p.yaml(b.text, b.line, "MCF_QUESTION_YAML_INVALID", file)
@@ -758,6 +824,24 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 			p.referencesAt[referenceKey{file, activity.ID, len(activity.QuestionReferences)}] = positionOf(n)
 			activity.QuestionReferences = append(activity.QuestionReferences, reference)
 			content = append(content, p.placeholder(referencePlaceholder(reference))...)
+			add(Block{Kind: BlockQuestionReference, Bank: reference.Bank, Question: reference.Question})
+		case "mcf-figure", "mcf-steps":
+			if scope.blocks++; scope.blocks > maxBlocks {
+				scope.figuresUnknown = true
+				if scope.blocks == maxBlocks+1 {
+					p.reportAt("MCF_FIGURE_LIMIT_EXCEEDED", file, b.line-1, 0, id, "the lesson has more than %d figures and worked examples", maxBlocks)
+				}
+				continue
+			}
+			block, figure := p.steps, b.fence == "mcf-figure"
+			if figure {
+				block = p.figure
+			}
+			if result := block(b, scope); result != nil {
+				content = append(content, blockPlaceholder(result.Kind, result.ID))
+				result.ID = ""
+				add(*result)
+			}
 		}
 	}
 	activity.Content = strings.Join(content, "\n")
@@ -765,6 +849,19 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 		p.report("MCF_QUESTION_POOL_INVALID", file, size, id, "question_pool_size is %v, but the activity has %d question(s)", size.num, count)
 	}
 	return activity
+}
+
+// trimBlankLines removes the blank lines at both ends.
+func trimBlankLines(text string) string {
+	lines := strings.Split(text, "\n")
+	blank := func(line string) bool { return strings.Trim(line, " \t") == "" }
+	for len(lines) > 0 && blank(lines[0]) {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && blank(lines[len(lines)-1]) {
+		lines = lines[:len(lines)-1]
+	}
+	return strings.Join(lines, "\n")
 }
 
 // placeholder returns the content lines that stand for a question. The blank
@@ -782,15 +879,26 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 	const invalid = "MCF_QUESTION_FIELDS_INVALID"
 	id := n.get("id").text()
 	kind := n.get("type")
+	// In MCF 1.2 a fault ends the checks that build on it (section 37.1).
+	before := p.errors
+	stop := func() bool { return p.edition.blocks && p.errors > before }
 	if kind.text() != "" && !slices.Contains(p.edition.questionTypes, kind.str) {
 		p.report("MCF_QUESTION_TYPE_UNSUPPORTED", file, kind, id, "question type %q is not supported", clip(kind.str))
+		if p.edition.blocks {
+			seen[id] = true
+		}
 		return nil
 	}
-	if id != "" {
-		if seen[id] {
-			p.report("MCF_ID_DUPLICATE", file, n.get("id"), id, "question ID %q is already used", clip(id))
+	unique := func() {
+		if id != "" {
+			if seen[id] {
+				p.report("MCF_ID_DUPLICATE", file, n.get("id"), id, "question ID %q is already used", clip(id))
+			}
+			seen[id] = true
 		}
-		seen[id] = true
+	}
+	if !p.edition.blocks {
+		unique()
 	}
 	if n.kind != kindMap || kind.text() == "" {
 		p.validate(p.edition.schema("question"), n, invalid, file, id)
@@ -806,7 +914,16 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 		}
 		return nil
 	}
-	p.questionRules(n, kind.str, file, id)
+	p.questionShape(n, kind.str, file, id)
+	if p.edition.blocks {
+		p.questionLimits(n, kind.str, file, id)
+		if stop() {
+			seen[id] = true
+			return nil
+		}
+		unique()
+	}
+	p.questionReferences(n, kind.str, file, id)
 	if scope != nil {
 		p.checkRubricReference(n.get("rubric"), scope, id)
 	}
@@ -819,18 +936,59 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 			p.richText(item.get("feedback"), file, id)
 		}
 	}
+	if p.edition.blocks {
+		for _, name := range []string{"feedback_cases", "checks", "columns", "tests"} {
+			for _, item := range n.get(name).list() {
+				p.richText(item.get("feedback"), file, id)
+				p.richText(item.get("label"), file, id)
+				p.richText(item.get("description"), file, id)
+			}
+		}
+		for _, label := range slices.Concat(n.get("row_labels").list(), n.get("column_labels").list()) {
+			p.richText(label, file, id)
+		}
+	}
 	q := &Question{Points: 1, Required: true}
 	p.decode(n, q, file)
 	if !p.edition.legacy && q.Evaluation == "" {
 		q.Evaluation = q.mode()
 	}
+	if p.edition.blocks {
+		// What needs the figures of the lesson waits until all are known.
+		faulty := stop()
+		check := func() { p.questionMeaning(n, q, file, scope, faulty) }
+		if scope == nil {
+			check()
+		} else {
+			scope.later = append(scope.later, check)
+		}
+	}
 	return q
 }
 
-// questionRules checks what the schema cannot: uniqueness, references between
-// fields, and relations between numbers.
-func (p *parser) questionRules(n *node, kind, file, id string) {
-	const invalid, unresolved = "MCF_QUESTION_FIELDS_INVALID", "MCF_QUESTION_ANSWER_REFERENCE_INVALID"
+// questionShape checks the relations between the fields of a question that the
+// schema cannot express and that need no other object.
+func (p *parser) questionShape(n *node, kind, file, id string) {
+	const invalid = "MCF_QUESTION_FIELDS_INVALID"
+	answer := n.get("answer")
+	switch kind {
+	case "multiple_choice":
+		p.checkWeights(n.get("options").list(), answer, file, id)
+	case "numeric":
+		tolerance := n.get("tolerance")
+		if answer != nil && answer.kind == kindNumber && answer.num == 0 && tolerance.has("relative") && !tolerance.has("absolute") {
+			p.report(invalid, file, tolerance, id, "an answer of zero cannot use relative tolerance alone")
+		}
+	}
+	if minimum, keywords := n.get("minimum_keywords"), n.get("keywords"); minimum != nil && keywords != nil && minimum.num > float64(len(keywords.items)) {
+		p.report(invalid, file, minimum, id, "minimum_keywords is greater than the number of keywords")
+	}
+}
+
+// questionReferences checks the uniqueness of IDs and the references between
+// the fields of a question.
+func (p *parser) questionReferences(n *node, kind, file, id string) {
+	const unresolved = "MCF_QUESTION_ANSWER_REFERENCE_INVALID"
 	answer := n.get("answer")
 	switch kind {
 	case "multiple_choice", "multiple_select":
@@ -844,14 +1002,6 @@ func (p *parser) questionRules(n *node, kind, file, id string) {
 			if !ids[item.text()] {
 				p.report(unresolved, file, item, id, "the answer does not name an option")
 			}
-		}
-		if kind == "multiple_choice" {
-			p.checkWeights(options, answer, file, id)
-		}
-	case "numeric":
-		tolerance := n.get("tolerance")
-		if answer != nil && answer.kind == kindNumber && answer.num == 0 && tolerance.has("relative") && !tolerance.has("absolute") {
-			p.report(invalid, file, tolerance, id, "an answer of zero cannot use relative tolerance alone")
 		}
 	case "matching":
 		premises := p.uniqueIDs(n.get("premises").list(), "MCF_QUESTION_DUPLICATE_ITEM_ID", file, id, "premise")
@@ -896,9 +1046,10 @@ func (p *parser) questionRules(n *node, kind, file, id string) {
 				p.report(unresolved, file, answer, id, "item %q is missing from the answer", clip(item))
 			}
 		}
-	}
-	if minimum, keywords := n.get("minimum_keywords"), n.get("keywords"); minimum != nil && keywords != nil && minimum.num > float64(len(keywords.items)) {
-		p.report(invalid, file, minimum, id, "minimum_keywords is greater than the number of keywords")
+	case "expression":
+		p.uniqueIDs(n.get("variables").list(), "MCF_ID_DUPLICATE", file, id, "variable")
+	case "observation":
+		p.uniqueIDs(n.get("columns").list(), "MCF_ID_DUPLICATE", file, id, "column")
 	}
 }
 

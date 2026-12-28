@@ -1,5 +1,10 @@
 package mcf
 
+import (
+	"encoding/json"
+	"fmt"
+)
+
 // The model types mirror the normalized JSON that the other MCF compilers
 // produce. Field names in JSON are the source field names. Optional fields are
 // omitted when the source did not define them, and an optional string that the
@@ -213,6 +218,40 @@ type Activity struct {
 	Content            string      `json:"content"`
 	Questions          []Question  `json:"questions"`
 	QuestionReferences []Reference `json:"question_references,omitzero"`
+
+	// Blocks is the body in order, for MCF 1.2 only. In Content a figure or
+	// worked example is the line <div data-mcf-figure="ID"></div> or
+	// <div data-mcf-steps="ID"></div>.
+	Blocks []Block `json:"blocks,omitzero"`
+}
+
+// Kinds of Block.
+const (
+	BlockMarkdown          = "markdown"
+	BlockQuestion          = "question"
+	BlockQuestionReference = "question_ref"
+	BlockFigure            = "figure"
+	BlockSteps             = "steps"
+)
+
+// Block is one part of an activity body (MCF 1.2-rc.1 appendix A). Kind decides
+// which fields are set.
+type Block struct {
+	Kind     string `json:"kind"`
+	Content  string `json:"content,omitempty"`  // markdown
+	ID       string `json:"id,omitempty"`       // question
+	Bank     string `json:"bank,omitempty"`     // question_ref
+	Question string `json:"question,omitempty"` // question_ref
+
+	// Figure and Steps are the authored mappings as JSON, with no defaults added
+	// and the fields in authored order. See NewFigure and WorkedExample.
+	Figure json.RawMessage `json:"figure,omitempty"`
+	Steps  json.RawMessage `json:"steps,omitempty"`
+
+	// Datasets holds the rows of the datasets that a figure reads from CSV
+	// files: dataset ID to rows with one entry per declared column, null where a
+	// value is missing. With it a figure needs no file to be computed.
+	Datasets map[string][][]*float64 `json:"datasets,omitempty"`
 }
 
 // Submission is the expected shape of assignment work.
@@ -237,10 +276,12 @@ type Question struct {
 
 	// Answer holds the types encoding/json uses: string (multiple_choice,
 	// short_answer), []any of strings (multiple_select, ordering), bool
-	// (true_false), float64 (numeric) or map[string]any of strings (matching).
+	// (true_false), float64 (numeric), map[string]any of strings (matching),
+	// string or float64 (expression), []any of rows of string or float64 (matrix)
+	// or map[string]any of float64 or bool (manipulative).
 	Answer        any            `json:"answer,omitempty"`
 	Answers       []string       `json:"answers,omitzero"`    // short_answer
-	Tolerance     any            `json:"tolerance,omitempty"` // numeric: float64, or map with absolute, relative
+	Tolerance     any            `json:"tolerance,omitempty"` // numeric, expression, matrix: float64, or map with absolute, relative
 	Unit          string         `json:"unit,omitempty"`      // numeric
 	Normalization *Normalization `json:"normalization,omitempty"`
 
@@ -253,6 +294,21 @@ type Question struct {
 	MinimumKeywords  int      `json:"minimum_keywords,omitempty"`
 	Rubric           string   `json:"rubric,omitempty"` // essay
 
+	// The remaining type-specific fields are new in MCF 1.2.
+	Figure        string              `json:"figure,omitempty"`        // ID of a figure of the lesson
+	FeedbackCases []FeedbackCase      `json:"feedback_cases,omitzero"` // numeric, short_answer, expression, matrix
+	Variables     []Variable          `json:"variables,omitzero"`      // expression
+	Equivalence   string              `json:"equivalence,omitempty"`   // expression: exact (default) or constant
+	RowLabels     []string            `json:"row_labels,omitzero"`     // matrix
+	ColumnLabels  []string            `json:"column_labels,omitzero"`  // matrix
+	Checks        []Check             `json:"checks,omitzero"`         // manipulative
+	Columns       []ObservationColumn `json:"columns,omitzero"`        // observation
+	MinimumRows   int                 `json:"minimum_rows,omitempty"`  // observation; 0 means 1
+	Language      string              `json:"language,omitempty"`      // code
+	Starter       string              `json:"starter,omitempty"`       // code
+	Solution      string              `json:"solution,omitempty"`      // code
+	Tests         []CodeTest          `json:"tests,omitzero"`          // code
+
 	Hint             string     `json:"hint,omitempty"`
 	Explanation      string     `json:"explanation,omitempty"`
 	Points           float64    `json:"points"`
@@ -261,6 +317,94 @@ type Question struct {
 	LearningOutcomes []string   `json:"learning_outcomes,omitzero"`
 	Extensions       Extensions `json:"extensions,omitzero"`
 	SourceReference  *Reference `json:"source_reference,omitempty"`
+
+	figure *Figure // see SetFigure
+}
+
+// FeedbackCase is feedback for one typical error. Answer has the form of the
+// question's own answer, and Tolerance defaults to the question's.
+type FeedbackCase struct {
+	Answer    any    `json:"answer"`
+	Tolerance any    `json:"tolerance,omitempty"`
+	Feedback  string `json:"feedback"`
+}
+
+// Variable is a variable of an expression question and the range in which it is
+// tested.
+type Variable struct {
+	ID      string  `json:"id"`
+	Minimum float64 `json:"minimum"`
+	Maximum float64 `json:"maximum"`
+	Integer bool    `json:"integer,omitempty"`
+}
+
+// Check is one condition of a manipulative question. Expression is a string or
+// a bool.
+type Check struct {
+	Expression any      `json:"expression"`
+	Feedback   string   `json:"feedback,omitempty"`
+	Weight     *float64 `json:"weight,omitempty"`
+}
+
+// ObservationColumn is one column of an observation question. Expression is a
+// string, a float64 or nil.
+type ObservationColumn struct {
+	ID         string `json:"id"`
+	Label      string `json:"label"`
+	Type       string `json:"type,omitempty"` // number (default) or text
+	Unit       string `json:"unit,omitempty"`
+	Expression any    `json:"expression,omitempty"`
+}
+
+// CodeTest is one documented test of a code question.
+type CodeTest struct {
+	Input       *string `json:"input,omitempty"`
+	Expected    string  `json:"expected"`
+	Description string  `json:"description,omitempty"`
+}
+
+// WorkedExample is the content of a steps block (MCF 1.2-rc.1 section 31).
+type WorkedExample struct {
+	ID           string     `json:"id"`
+	Title        string     `json:"title"`
+	Introduction string     `json:"introduction,omitempty"`
+	Steps        []Step     `json:"steps"`
+	Conclusion   string     `json:"conclusion,omitempty"`
+	Extensions   Extensions `json:"extensions,omitzero"`
+}
+
+// Step is one step of a worked example. Check is formative and never scored.
+type Step struct {
+	ID      string      `json:"id"`
+	Title   string      `json:"title,omitempty"`
+	Content string      `json:"content"`
+	Hint    string      `json:"hint,omitempty"`
+	Check   *Question   `json:"check,omitempty"`
+	Figure  *StepFigure `json:"figure,omitempty"`
+}
+
+// StepFigure names a figure of the lesson and the parameter values, float64 or
+// bool, with which a step shows it.
+type StepFigure struct {
+	ID  string         `json:"id"`
+	Set map[string]any `json:"set"`
+}
+
+// WorkedExample decodes a steps block.
+func (b *Block) WorkedExample() (*WorkedExample, error) {
+	if b.Kind != BlockSteps {
+		return nil, fmt.Errorf("mcf: a %s block is not a worked example", b.Kind)
+	}
+	example := new(WorkedExample)
+	if err := json.Unmarshal(b.Steps, example); err != nil {
+		return nil, err
+	}
+	for i := range example.Steps {
+		if check := example.Steps[i].Check; check != nil {
+			check.Points, check.Required, check.Evaluation = 1, true, EvaluationAutomatic
+		}
+	}
+	return example, nil
 }
 
 // Option is one choice of a multiple_choice or multiple_select question.
@@ -364,6 +508,10 @@ func defaultEvaluation(questionType string, completionFields bool) string {
 			return EvaluationCompletion
 		}
 		return EvaluationUngraded
+	case "observation":
+		return EvaluationCompletion
+	case "code":
+		return EvaluationManual
 	}
 	return EvaluationAutomatic
 }

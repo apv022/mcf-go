@@ -45,6 +45,7 @@ type Limits struct {
 	YAMLDepth        int   // nesting of one YAML document
 	YAMLNodes        int   // values in one YAML document
 	Diagnostics      int   // diagnostics kept per package
+	Operations       int   // work of evaluating the figures and questions of an MCF 1.2 package
 }
 
 // DefaultLimits returns the canonical package-reader profile of MCF 1.1
@@ -60,6 +61,7 @@ func DefaultLimits() Limits {
 		YAMLDepth:        64,
 		YAMLNodes:        500_000,
 		Diagnostics:      1000,
+		Operations:       1_000_000_000,
 	}
 }
 
@@ -74,6 +76,7 @@ func (l Limits) withDefaults() Limits {
 	setDefault(&l.YAMLDepth, d.YAMLDepth)
 	setDefault(&l.YAMLNodes, d.YAMLNodes)
 	setDefault(&l.Diagnostics, d.Diagnostics)
+	setDefault(&l.Operations, d.Operations)
 	return l
 }
 
@@ -148,15 +151,19 @@ type collector struct {
 	full   bool
 }
 
+func severityOf(code string) string {
+	switch code {
+	case "MCF_REMOTE_RESOURCE_UNAVAILABLE", "MCF_RAW_HTML_SANITIZED":
+		return SeverityWarning
+	case "MCF_EXTENSION_OPTIONAL_UNSUPPORTED", "MCF_FEATURE_FALLBACK":
+		return SeverityInfo
+	}
+	return SeverityError
+}
+
 func (c *collector) add(d Diagnostic) {
 	if d.Severity == "" {
-		d.Severity = SeverityError
-		switch d.Code {
-		case "MCF_REMOTE_RESOURCE_UNAVAILABLE", "MCF_RAW_HTML_SANITIZED":
-			d.Severity = SeverityWarning
-		case "MCF_EXTENSION_OPTIONAL_UNSUPPORTED":
-			d.Severity = SeverityInfo
-		}
+		d.Severity = severityOf(d.Code)
 	}
 	if d.Severity == SeverityError {
 		c.failed = true

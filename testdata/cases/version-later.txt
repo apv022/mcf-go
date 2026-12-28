@@ -1,7 +1,7 @@
 # A later version is not guessed at.
 want: MCF_VERSION_UNSUPPORTED manifest.yaml:1
 -- manifest.yaml --
-mcf: '1.2-rc.1'
+mcf: '1.2'
 kind: lesson
 id: p
 title: P

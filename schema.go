@@ -26,7 +26,7 @@ var schemaFiles embed.FS
 type schema struct {
 	Ref                   string              `json:"$ref"`
 	Defs                  map[string]*schema  `json:"$defs"`
-	Type                  string              `json:"type"`
+	Type                  schemaTypes         `json:"type"`
 	Const                 any                 `json:"const"`
 	Enum                  []any               `json:"enum"`
 	Pattern               string              `json:"pattern"`
@@ -38,6 +38,7 @@ type schema struct {
 	Items                 *schema             `json:"items"`
 	Contains              *schema             `json:"contains"`
 	MinItems              int                 `json:"minItems"`
+	MaxItems              *int                `json:"maxItems"`
 	UniqueItems           bool                `json:"uniqueItems"`
 	Required              []string            `json:"required"`
 	Properties            map[string]*schema  `json:"properties"`
@@ -61,7 +62,31 @@ type schema struct {
 }
 
 // Annotations carry no validation meaning.
-var schemaAnnotations = []string{"$schema", "$id", "title", "description", "default"}
+var schemaAnnotations = []string{"$schema", "$id", "$comment", "title", "description", "default"}
+
+// schemaTypes is the value of "type": one name or a list of them.
+type schemaTypes []string
+
+func (t *schemaTypes) UnmarshalJSON(data []byte) error {
+	var name string
+	if json.Unmarshal(data, &name) == nil {
+		*t = schemaTypes{name}
+		return nil
+	}
+	return json.Unmarshal(data, (*[]string)(t))
+}
+
+func (t schemaTypes) match(n *node) bool {
+	return t == nil || slices.ContainsFunc(t, func(name string) bool { return typeMatches(name, n) })
+}
+
+func (t schemaTypes) String() string {
+	names := make([]string, len(t))
+	for i, name := range t {
+		names[i] = typeName(name)
+	}
+	return strings.Join(names, " or ")
+}
 
 func (s *schema) UnmarshalJSON(data []byte) error {
 	var truth bool
@@ -126,7 +151,16 @@ var loadSchemas = sync.OnceValues(func() (map[string]*schema, error) {
 var schemaCodes = map[string]string{
 	"rubric":     "MCF_RUBRIC_INVALID",
 	"completion": "MCF_COMPLETION_INVALID",
+	"model":      "MCF_MODEL_INVALID",
+	"dataset":    "MCF_DATASET_INVALID",
 }
+
+// extensionPattern is the form of the names of extensions.
+const extensionPattern = `^[a-z0-9-]+(?:\.[a-z0-9-]+){2,}$`
+
+// blockCodes are used for everything wrong with the shape of a figure or worked
+// example, including its IDs (MCF 1.2-rc.1 section 37.1, stage 3).
+var blockCodes = map[string]bool{"MCF_FIGURE_FIELDS_INVALID": true, "MCF_MODEL_INVALID": true, "MCF_DATASET_INVALID": true, "MCF_STEPS_INVALID": true}
 
 func (s *schema) link(name string, documents map[string]*schema) error {
 	if s == nil {
@@ -293,8 +327,8 @@ func (s *schema) check(n *node, at, code string, out *[]violation) []string {
 	if s.target != nil {
 		evaluated = s.target.check(n, at, code, out)
 	}
-	if s.Type != "" && !typeMatches(s.Type, n) {
-		fail(n.line, n.column, 200, code, "expected %s, found %s", typeName(s.Type), n.kind)
+	if !s.Type.match(n) {
+		fail(n.line, n.column, 200, code, "expected %s, found %s", s.Type, n.kind)
 		return evaluated
 	}
 	if s.Const != nil && scalar(n) != s.Const {
@@ -319,6 +353,9 @@ func (s *schema) check(n *node, at, code string, out *[]violation) []string {
 	case kindList:
 		if len(n.items) < s.MinItems {
 			bad("needs at least %d item(s)", s.MinItems)
+		}
+		if s.MaxItems != nil && len(n.items) > *s.MaxItems {
+			bad("has more than %d items", *s.MaxItems)
 		}
 		if s.UniqueItems {
 			for _, i := range duplicates(n.items) {
@@ -347,6 +384,10 @@ func (s *schema) check(n *node, at, code string, out *[]violation) []string {
 		evaluated = append(evaluated, s.checkOneOf(n, at, code, out, bad)...)
 	}
 	if s.Not != nil && s.Not.accepts(n) {
+		if n.kind == kindString && s.Not.Enum != nil {
+			bad("%q is a reserved word", n.str)
+			return evaluated
+		}
 		present := s.Not.presentFields(n)
 		if len(present) == 0 {
 			bad("has a combination of values that is not permitted")
@@ -389,7 +430,10 @@ func (s *schema) checkString(n *node, code string, fail failer) {
 	if s.match != nil && !s.match(n.str) {
 		switch {
 		case s.Pattern == idPattern:
-			fail(n.line, n.column, 1, "MCF_ID_INVALID", "%q is not a valid identifier", clip(n.str))
+			if !blockCodes[code] {
+				code = "MCF_ID_INVALID"
+			}
+			fail(n.line, n.column, 1, code, "%q is not a valid identifier", clip(n.str))
 		case strings.Contains(s.Pattern, "(?!.*//)") || strings.HasPrefix(s.Pattern, "^chapters/") || strings.HasPrefix(s.Pattern, "^lessons/"):
 			pathCode := pathProblem(n.str)
 			if pathCode == "" {
@@ -427,7 +471,9 @@ func (s *schema) checkMap(n *node, at, code string, out *[]violation, fail faile
 	for i, k := range n.keys {
 		if s.PropertyNames != nil {
 			name := &node{kind: kindString, str: k.name, line: k.line, column: k.column}
-			if !s.PropertyNames.accepts(name) {
+			if !s.PropertyNames.accepts(name) && s.PropertyNames.Pattern != extensionPattern {
+				fail(k.line, k.column, 1, code, "%q is not a permitted name", clip(k.name))
+			} else if !s.PropertyNames.accepts(name) {
 				fail(k.line, k.column, 1, "MCF_EXTENSION_NAME_INVALID", "%q is not a lowercase reverse-domain name with three or more segments", clip(k.name))
 			}
 		}
