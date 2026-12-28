@@ -1,5 +1,5 @@
-# A referenced bank question is part of the lesson.
-want:
+# A bank question is not local to the lesson, so a completion rule cannot name it.
+want: MCF_COMPLETION_REFERENCE_UNRESOLVED lesson.mcf:4
 -- lesson.mcf --
 ---
 id: lesson

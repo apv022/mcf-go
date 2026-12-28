@@ -1,6 +1,6 @@
 """Print one JSON line per package: what mcf-python makes of it.
 
-Usage: PYTHONPATH=MCF_PYTHON_DIR/src python3 dump.py PACKAGE...
+Usage: PYTHONPATH=MCF_PYTHON_DIR/src python3 dump.py < LIST     one path per line
 """
 
 import dataclasses
@@ -36,12 +36,14 @@ def plain(value):
     return value
 
 
-for name in sys.argv[1:]:
+for name in sys.stdin.read().splitlines():
     line = {"input": name}
     try:
         result = validate_package(name)
         line["valid"] = result.valid
-        line["codes"] = [item.code for item in result.diagnostics]
+        errors = [item for item in result.diagnostics if item.severity == "error"]
+        line["codes"] = [item.code for item in errors]
+        line["shown"] = [f"{item.file}: {item.code}: {item.message}" for item in errors]
         if result.valid:
             line["model"] = plain(result.package)
     except Exception as error:  # a crash is a finding, not a failure of this script

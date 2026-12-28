@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/bits"
 	"regexp"
 	"strconv"
 	"strings"
@@ -111,6 +112,7 @@ type yamlError struct {
 	message      string
 	duplicate    bool // a repeated mapping key
 	limit        bool // valid YAML refused by a resource limit
+	imprecise    bool // reported by the library, whose lines are approximate
 }
 
 func (e *yamlError) Error() string { return e.message }
@@ -121,7 +123,13 @@ type yamlProfile struct {
 	// aliases permits anchors and aliases. MCF 1.0 asks only for valid YAML;
 	// the restricted profile that forbids them arrived with MCF 1.1.
 	aliases bool
+	// search, when set, is how many more bytes may be parsed again to find the
+	// exact lines of errors.
+	search *int
 }
+
+// maxLineSearch is the search budget of one package.
+const maxLineSearch = 4 << 20
 
 var yamlLine = regexp.MustCompile(`^(?:yaml: )?(?:line (\d+): )?`)
 
@@ -153,6 +161,38 @@ func (n *node) shift(lines int) {
 }
 
 func decodeYAML(source string, profile yamlProfile) (*node, *yamlError) {
+	value, err := decodeDocument(source, profile)
+	if err != nil && err.imprecise {
+		if cost := len(source) * bits.Len(uint(strings.Count(source, "\n"))); profile.search == nil {
+			err.line = failingLine(source, err)
+		} else if cost <= *profile.search {
+			*profile.search -= cost
+			err.line = failingLine(source, err)
+		}
+	}
+	return value, err
+}
+
+// failingLine finds where the library gave up. The line it reports is often the
+// start of the surrounding mapping, or nothing. The first lines of the source
+// up to and including the bad one fail in the same way as the whole, so the bad
+// line is found by halving.
+func failingLine(source string, err *yamlError) int {
+	lines := strings.SplitAfter(source, "\n")
+	good, bad := 0, len(lines)
+	for good+1 < bad {
+		middle := (good + bad) / 2
+		_, found := decodeDocument(strings.Join(lines[:middle], ""), yamlProfile{maxDepth: 1, maxNodes: len(source) + 2})
+		if found != nil && found.imprecise && found.message == err.message {
+			bad = middle
+		} else {
+			good = middle
+		}
+	}
+	return bad
+}
+
+func decodeDocument(source string, profile yamlProfile) (*node, *yamlError) {
 	if strings.HasPrefix(source, "\ufeff") {
 		return nil, &yamlError{line: 1, column: 1, message: "a UTF-8 byte-order mark is not allowed"}
 	}
@@ -162,7 +202,7 @@ func decodeYAML(source string, profile yamlProfile) (*node, *yamlError) {
 	if separators(source) > 2*profile.maxNodes {
 		return nil, &yamlError{line: 1, limit: true, message: fmt.Sprintf("YAML has far more separators than %d values need", profile.maxNodes)}
 	}
-	source, restore := hideLegacyBreaks(source)
+	source, restore := hideLegacyBreaks(blankTabs(source))
 	decoder := yamlv3.NewDecoder(strings.NewReader(source))
 	var document yamlv3.Node
 	if err := decoder.Decode(&document); errors.Is(err, io.EOF) {
@@ -200,6 +240,23 @@ func separators(source string) int {
 	return count
 }
 
+// yamlHints explains the library's messages for the mistakes authors make.
+var yamlHints = map[string]string{
+	"mapping values are not allowed in this context":        `check the indentation, and quote text that contains ": "`,
+	"found unknown escape character":                        "a backslash in double quotes starts an escape; put TeX in single quotes",
+	"did not find expected hexdecimal number":               "a backslash in double quotes starts an escape; put TeX in single quotes",
+	"found character that cannot start any token":           "quote text that starts with `, @ or %, and indent with spaces instead of tabs",
+	"found a tab character that violates indentation":       "indent with spaces instead of tabs",
+	"did not find expected alphabetic or numeric character": "quote text that starts with * or &",
+	"could not find expected ':'":                           "a field needs the form \"name: value\"",
+	"did not find expected key":                             "check the indentation, and that quoted text ends where the value ends",
+	"did not find expected '-' indicator":                   "check the indentation of this list",
+	"did not find expected ',' or ']'":                      "a list in square brackets is not closed or lacks a comma",
+	"did not find expected ',' or '}'":                      "a mapping in braces is not closed or lacks a comma",
+	"found unexpected end of stream":                        "a quoted text is not closed",
+	"did not find expected <document start>":                "only one YAML document is allowed",
+}
+
 func libraryError(err error) *yamlError {
 	message := err.Error()
 	match := yamlLine.FindStringSubmatch(message)
@@ -208,7 +265,42 @@ func libraryError(err error) *yamlError {
 		line, _ = strconv.Atoi(match[1])
 	}
 	message = message[len(match[0]):]
-	return &yamlError{line: line, message: message, limit: strings.HasPrefix(message, "exceeded max depth")}
+	if hint := yamlHints[message]; hint != "" {
+		message += ": " + hint
+	}
+	tooDeep := strings.HasPrefix(message, "exceeded max depth")
+	return &yamlError{line: line, message: message, limit: tooDeep, imprecise: !tooDeep}
+}
+
+var blockHeader = regexp.MustCompile(`[|>][-+0-9]*[ \t]*(?:#.*)?$`)
+
+// blankTabs removes tabs from lines that hold nothing else, or only a comment.
+// YAML 1.2 allows them there, but the library takes them for indentation. Lines
+// that may belong to a block scalar are left alone, because there a tab can be
+// content.
+func blankTabs(source string) string {
+	if !strings.Contains(source, "\t") {
+		return source
+	}
+	lines := strings.Split(source, "\n")
+	scalar := -1 // indentation of the line that began a block scalar
+	for i, line := range lines {
+		indent := len(line) - len(strings.TrimLeft(line, " "))
+		rest := strings.TrimLeft(line, " \t")
+		blank := rest == "" || rest == "\r"
+		if scalar >= 0 && (indent > scalar || blank && indent == len(line)) {
+			continue
+		}
+		if blank || rest[0] == '#' {
+			lines[i] = strings.Repeat(" ", len(line)-len(rest)) + rest
+		} else {
+			scalar = -1
+		}
+		if !blank && blockHeader.MatchString(line) {
+			scalar = indent
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 func invalidUTF8Line(source string) int {

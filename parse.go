@@ -91,6 +91,8 @@ type parser struct {
 	assets  map[string]bool
 	err     error // first operational failure
 
+	lineSearch int // see yamlProfile.search
+
 	// Positions that later checks need and the model does not keep.
 	idAt            position
 	relationshipsAt []position
@@ -137,7 +139,7 @@ func (p *parser) validate(s *schema, n *node, code, file, object string) bool {
 }
 
 func (p *parser) yamlProfile() yamlProfile {
-	return yamlProfile{maxDepth: p.limits.YAMLDepth, maxNodes: p.limits.YAMLNodes, aliases: p.edition != nil && p.edition.legacy}
+	return yamlProfile{maxDepth: p.limits.YAMLDepth, maxNodes: p.limits.YAMLNodes, aliases: p.edition != nil && p.edition.legacy, search: &p.lineSearch}
 }
 
 // yaml parses text that must hold one mapping. code is the diagnostic for text
@@ -195,6 +197,7 @@ func (p *parser) parse(src Source, expected string) (*Package, error) {
 	if err != nil || p.files == nil {
 		return nil, err
 	}
+	p.lineSearch = maxLineSearch
 	pkg := p.manifest(expected)
 	if p.err != nil {
 		return nil, p.err
@@ -620,7 +623,7 @@ func (p *parser) lesson(file string) Lesson {
 	p.decode(front, &lesson, file)
 	p.lessonsAt[file] = positionOf(front.get("id"))
 
-	scope := &lessonScope{file: file, rubrics: p.checkRubrics(front.get("rubrics"), file), activities: map[string]bool{}, questions: map[string]bool{}, references: map[string]bool{}}
+	scope := &lessonScope{file: file, rubrics: p.checkRubrics(front.get("rubrics"), file), activities: map[string]bool{}, questions: map[string]bool{}}
 	for i := range lexed.activities {
 		if activity := p.activity(&lexed.activities[i], scope); activity != nil {
 			lesson.Activities = append(lesson.Activities, *activity)
@@ -641,8 +644,7 @@ type lessonScope struct {
 	rubrics    map[string]bool
 	activities map[string]bool
 	questions  map[string]bool
-	references map[string]bool // bank-local IDs of referenced questions
-	stopped    bool            // an object was skipped, so its names are unknown
+	stopped    bool // an object was skipped, so its names are unknown
 }
 
 func (p *parser) checkRubricReference(n *node, scope *lessonScope, object string) {
@@ -667,7 +669,7 @@ func (p *parser) checkCompletion(n *node, scope *lessonScope, object string, dep
 			if target := item.get("activity"); target.text() != "" && !scope.activities[target.str] {
 				p.report("MCF_COMPLETION_REFERENCE_UNRESOLVED", scope.file, target, object, "activity %q is not in this lesson", clip(target.str))
 			}
-			if target := item.get("question"); target.text() != "" && !scope.questions[target.str] && !scope.references[target.str] {
+			if target := item.get("question"); target.text() != "" && !scope.questions[target.str] {
 				p.report("MCF_COMPLETION_REFERENCE_UNRESOLVED", scope.file, target, object, "question %q is not in this lesson", clip(target.str))
 			}
 		}
@@ -753,7 +755,6 @@ func (p *parser) activity(lexed *lexedActivity, scope *lessonScope) *Activity {
 			}
 			var reference Reference
 			p.decode(n, &reference, file)
-			scope.references[reference.Question] = true
 			p.referencesAt[referenceKey{file, activity.ID, len(activity.QuestionReferences)}] = positionOf(n)
 			activity.QuestionReferences = append(activity.QuestionReferences, reference)
 			content = append(content, p.placeholder(referencePlaceholder(reference))...)

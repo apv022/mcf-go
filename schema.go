@@ -294,7 +294,7 @@ func (s *schema) check(n *node, at, code string, out *[]violation) []string {
 		evaluated = s.target.check(n, at, code, out)
 	}
 	if s.Type != "" && !typeMatches(s.Type, n) {
-		fail(n.line, n.column, 10, code, "expected %s, found %s", typeName(s.Type), n.kind)
+		fail(n.line, n.column, 200, code, "expected %s, found %s", typeName(s.Type), n.kind)
 		return evaluated
 	}
 	if s.Const != nil && scalar(n) != s.Const {
@@ -437,7 +437,7 @@ func (s *schema) checkMap(n *node, at, code string, out *[]violation, fail faile
 		} else if s.AdditionalProperties != nil {
 			evaluated = append(evaluated, k.name)
 			if s.AdditionalProperties.never {
-				fail(k.line, k.column, 5, code, "unknown field %q", clip(k.name))
+				fail(k.line, k.column, 60, code, "unknown field %q", clip(k.name))
 			} else {
 				s.AdditionalProperties.check(n.items[i], join(at, k.name), code, out)
 			}
