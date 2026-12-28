@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -151,6 +152,9 @@ func TestLimits(t *testing.T) {
 		"nodes":       {caseManifest + "keywords: [a, b, c, d, e, f, g, h, i, j]\n", "", Limits{YAMLNodes: 20}},
 		"rich text":   {caseManifest, strings.Repeat("x", 1001), Limits{RichTextBytes: 1000}},
 		"delimiters":  {caseManifest, strings.Repeat("[a](", 20_000), Limits{}},
+		"table":       {caseManifest, "|" + strings.Repeat("a|", 20_000) + "\n|" + strings.Repeat("-|", 20_000) + "\n" + strings.Repeat("|\n", 20_000), Limits{}},
+		"link reuse":  {caseManifest, "[a]: #" + strings.Repeat("b", 1000) + "\n\n" + strings.Repeat("[a]\n\n", 20_000), Limits{}},
+		"separators":  {caseManifest + "keywords: [" + strings.Repeat("a,", 1_100_000) + "]\n", "", Limits{}},
 		"alias bomb":  {strings.Replace(strings.Replace(caseManifest, "'1.1'\nkind: lesson", "'1.0'", 1), "entry: lesson.mcf", "a: &a [x,x,x,x,x,x,x,x,x,x]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: &e [*d,*d,*d,*d,*d,*d,*d,*d,*d,*d]\nf: [*e,*e,*e,*e,*e,*e,*e,*e,*e,*e]", 1), "", Limits{}},
 		"alias cycle": {"mcf: '1.0'\na: &a [*a]\n", "", Limits{}},
 	} {
@@ -169,6 +173,33 @@ func TestLimits(t *testing.T) {
 	result := mustParse(t, OpenFS(fstest.MapFS{"manifest.yaml": {Data: []byte(caseManifest)}, "lesson.mcf": {Data: append(lesson(""), strings.Repeat("text\n", 5000)...)}}, "x"), Options{Limits: Limits{Diagnostics: 10}})
 	if result.Valid || len(result.Diagnostics) != 11 {
 		t.Errorf("%d diagnostics", len(result.Diagnostics))
+	}
+}
+
+// TestLargeQuestions checks that nothing takes time quadratic in the size of a
+// question or of an answer to it.
+func TestLargeQuestions(t *testing.T) {
+	const size = 20_000
+	var premises, responses, answer, matches strings.Builder
+	for i := range size {
+		fmt.Fprintf(&premises, "  - {id: p%d, text: a}\n", i)
+		fmt.Fprintf(&responses, "  - {id: r%d, text: a}\n", i)
+		fmt.Fprintf(&answer, "  p%d: r%d\n", i, i)
+		fmt.Fprintf(&matches, `,"p%d":"r%d"`, i, i)
+	}
+	lesson := "---\nid: lesson\ntitle: Lesson\n---\n:::mcf-activity\ntype: practice\nid: a\n:::\n```mcf-question\nid: q\ntype: matching\nprompt: P\npremises:\n" +
+		premises.String() + "responses:\n" + responses.String() + "answer:\n" + answer.String() + "```\n:::mcf-end\n"
+	start := time.Now()
+	result := mustParse(t, OpenFS(fstest.MapFS{"manifest.yaml": {Data: []byte(caseManifest)}, "lesson.mcf": {Data: []byte(lesson)}}, "x"), Options{})
+	if !result.Valid {
+		t.Fatal(result.Diagnostics)
+	}
+	got, err := Evaluate(&result.Package.Lesson.Activities[0].Questions[0], json.RawMessage("{"+matches.String()[1:]+"}"))
+	if err != nil || !*got.Correct {
+		t.Error(got.Correct, err)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("took %v", elapsed)
 	}
 }
 

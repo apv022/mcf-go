@@ -16,7 +16,14 @@ Python needs the packages from mcf-python's `pyproject.toml`. Every kind of disa
 
 ## Result
 
-RESULT
+Last run on 2026-12-28 with mcf-spec `5ff3dd5`:
+
+- 215 packages (the cases of this repository, the corpus, hostile archives, seven sample courses) and 3,000 damaged copies for each
+  of the seeds 7, 21 and 33. With seed 7, mcf-npm accepts 179 of the packages that mcf-go accepts, 163 of them with an equal model
+  apart from what "Models" says, and refuses 2,877 that mcf-go refuses.
+- The six Spring 2027 courses and the samples: 13 courses, accepted by mcf-go, mcf-npm and the reference checker, with equal models
+  from mcf-npm for all 13; mcf-python refuses one wrongly. 59,686 answers, of which mcf-npm judges 56,850 alike.
+- Every disagreement is explained below.
 
 Where two of the others agreed against mcf-go, the text of the specification was read again. That changed mcf-go in the points
 listed at the end. What remains:
@@ -32,8 +39,11 @@ Section 10, rules 6 and 7: CommonMark decides what is inside a fence.
   text after a comment, and the reference checker accepts a comment that is never closed.
 - A lone carriage return is invalid (rule 1). mcf-python and the reference checker accept it.
 - A lesson has at least one activity (the EBNF). The reference checker accepts none.
-- An unclosed code fence is invalid (rule 10). For MCF 1.0, whose text does not mention it, mcf-npm and mcf-python end the
-  activity at the marker line. mcf-go refuses in both versions, because the author's intent cannot be known.
+- MCF 1.0 has no lexical grammar. mcf-npm and mcf-python end an activity at the first marker line and a question at the first
+  closing fence, whatever surrounds them; mcf-go and the reference checker apply the rules of 1.1. After a stray code fence the first
+  two see the activities that follow, mcf-go sees them as part of the code block, or refuses the lesson if the fence stays open. In a
+  1.1 package that is what rules 6 and 7 say.
+- In a 1.0 lesson, mcf-npm and mcf-python refuse an activity whose header is directly followed by the end marker.
 
 ## YAML
 
@@ -41,10 +51,11 @@ Section 4: the YAML 1.2 data model.
 
 - `yes`, `1_000`, `0o17`, `010`, `2026-01-05`: mcf-python and the reference checker use a YAML 1.1 library, so `title: yes` is a
   boolean, `010` is 8 and a date is not a string. mcf-go and mcf-npm use the 1.2 core schema.
+- For 1.0 packages mcf-npm uses a YAML 1.1 library too, so an unquoted date is not a string.
 - Core tags such as `!!str` are not custom tags. mcf-python refuses them. It also accepts repeated keys in the manifest.
 - A blank line that contains a tab is valid. mcf-python and the reference checker refuse it.
 - U+0085, U+2028 and U+2029 are ordinary characters in YAML 1.2; the 1.1 libraries end the line there.
-- mcf-npm accepts control characters. The reference checker accepts a byte-order mark.
+- mcf-npm accepts control characters, and reads a lone carriage return as text instead of a line end. The reference checker accepts a byte-order mark.
 - mcf-npm refuses aliases in 1.0 packages. The 1.0 text asks only for valid YAML.
 - Known deviation of mcf-go: a tab directly after `- `, and a block scalar whose first line is only spaces and a tab, are valid YAML
   1.2 but refused, as in mcf-python. The library behind both reads YAML 1.1 there. mcf-npm accepts them.

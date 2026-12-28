@@ -201,8 +201,9 @@ def differences(a, b, at=""):
     elif isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
             yield f"{at}[]: different length"
-        for x, y in zip(a, b):
-            yield from differences(x, y, f"{at}[]")
+        else:
+            for x, y in zip(a, b):
+                yield from differences(x, y, f"{at}[]")
     elif a != b or isinstance(a, bool) != isinstance(b, bool):
         yield f"{at}: different value"
 
