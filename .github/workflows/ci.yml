@@ -37,7 +37,8 @@ jobs:
           done
       - name: Read the corpus commit
         id: corpus
-        run: sed -n 's/^commit: /commit=/p' testdata/spec/SOURCE >> "$GITHUB_OUTPUT"
+        run: |
+          sed -n 's/^commit: /commit=/p' testdata/spec/SOURCE >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: apv022/mcf-spec
