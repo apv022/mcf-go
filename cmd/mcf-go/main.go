@@ -14,6 +14,8 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 
@@ -34,7 +36,7 @@ Commands:
                                 QUESTION for a question bank
   capabilities                  print the capability declaration
   conformance SPEC_DIRECTORY    run the canonical corpus of an mcf-spec checkout
-  version                       print the version
+  version                       print the version and the commit it was built from
 
 A PACKAGE is a directory or an .mcf.zip archive.
 
@@ -44,6 +46,13 @@ Flags for commands that read a package:
   --expected-version VERSION    fail unless the package declares this MCF version
   --supported-extension NAME    treat a required extension as supported; repeatable
   -o, --output PATH             where to write (compile: default standard output)
+
+With --format json, validate writes one report to standard output:
+  {"valid": BOOL, "diagnostics": [{"code", "severity", "message", "file",
+   "line", "column", "object_id"}], "mcf", "kind", "id", "title"}
+Every other command writes {"diagnostics": [...]} to standard error when there is
+something to report, and any command writes {"error": TEXT} there when it cannot
+do its work.
 
 Exit status: 0 success, 1 operational failure, 2 invalid package, 3 unsupported
 or unexpected MCF version, 4 unsupported required extension, 5 refused by
@@ -93,7 +102,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		"validate": {1, (*command).validate}, "inspect": {1, (*command).inspect}, "compile": {1, (*command).compile},
 		"export": {1, (*command).export}, "pack": {1, (*command).pack}, "unpack": {1, (*command).unpack},
 		"evaluate": {3, (*command).evaluate}, "capabilities": {0, (*command).capabilities}, "conformance": {1, (*command).conformance},
-		"version": {0, func(c *command) error { fmt.Fprintln(c.stdout, mcf.Version); return nil }},
+		"version": {0, (*command).version},
 	}
 	chosen, ok := commands[args[0]]
 	if !ok {
@@ -148,7 +157,12 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	case errors.As(err, &status):
 		return int(status)
 	}
-	fmt.Fprintf(stderr, "mcf-go: %v\n", err)
+	if c.format == "json" {
+		c.stdout = stderr
+		_ = c.json(map[string]string{"error": err.Error()})
+	} else {
+		fmt.Fprintf(stderr, "mcf-go: %v\n", err)
+	}
 	return 1
 }
 
@@ -195,21 +209,25 @@ func (c *command) parse() (*mcf.Result, *opened, error) {
 	return result, o, nil
 }
 
-// valid parses the package and stops the command when it is invalid.
+// valid parses the package, reports what was found and stops the command when
+// the package is invalid. The caller closes the sources.
 func (c *command) valid() (*mcf.Package, *opened, error) {
 	result, o, err := c.parse()
 	if err != nil {
 		return nil, nil, err
 	}
-	if result.Valid {
-		return result.Package, o, nil
-	}
-	o.close()
 	c.report(result.Diagnostics)
-	return nil, nil, status(result.Diagnostics)
+	if !result.Valid {
+		o.close()
+		return nil, nil, status(result.Diagnostics)
+	}
+	return result.Package, o, nil
 }
 
 func (c *command) report(diagnostics []mcf.Diagnostic) {
+	if len(diagnostics) == 0 {
+		return
+	}
 	if c.format == "json" {
 		encoder := json.NewEncoder(c.stderr)
 		encoder.SetEscapeHTML(false)
@@ -418,11 +436,16 @@ func (c *command) export() error {
 	if err := c.needOutput(); err != nil {
 		return err
 	}
-	p, o, err := c.valid()
+	result, o, err := c.parse()
 	if err != nil {
 		return err
 	}
 	defer o.close()
+	if !result.Valid {
+		c.report(result.Diagnostics)
+		return status(result.Diagnostics)
+	}
+	p := result.Package
 	files, err := o.main.FS(c.ctx, mcf.Limits{})
 	if err != nil {
 		return err
@@ -439,7 +462,7 @@ func (c *command) export() error {
 	if err != nil {
 		return err
 	}
-	c.report(diagnostics)
+	c.report(append(result.Diagnostics, diagnostics...))
 	return nil
 }
 
@@ -466,8 +489,8 @@ func (c *command) pack() error {
 	if err != nil {
 		return err
 	}
+	c.report(result.Diagnostics)
 	if !result.Valid {
-		c.report(result.Diagnostics)
 		return status(result.Diagnostics)
 	}
 	return writeNew(c.output, func(w io.Writer) error { _, err := w.Write(archive.Bytes()); return err })
@@ -535,6 +558,43 @@ func findQuestion(p *mcf.Package, id string) (*mcf.Question, error) {
 		}
 	}
 	return nil, fmt.Errorf("no question %q; name it as LESSON/QUESTION", id)
+}
+
+// commit is set by scripts/build.sh. Other builds from a checkout get it from
+// the build information that Go records.
+var commit string
+
+func (c *command) version() error {
+	built := struct {
+		Version  string   `json:"version"`
+		Commit   string   `json:"commit,omitempty"`
+		Modified bool     `json:"modified,omitempty"` // built with uncommitted changes
+		Go       string   `json:"go"`
+		Reads    []string `json:"mcf_versions"`
+	}{mcf.Version, commit, false, runtime.Version(), mcf.Capabilities().MCFVersions}
+	if info, ok := debug.ReadBuildInfo(); ok && commit == "" {
+		for _, setting := range info.Settings {
+			switch setting.Key {
+			case "vcs.revision":
+				built.Commit = setting.Value
+			case "vcs.modified":
+				built.Modified = setting.Value == "true"
+			}
+		}
+	}
+	if c.format == "json" {
+		return c.json(built)
+	}
+	fmt.Fprintf(c.stdout, "mcf-go %s", built.Version)
+	if built.Commit != "" {
+		fmt.Fprintf(c.stdout, " (commit %s", built.Commit)
+		if built.Modified {
+			fmt.Fprint(c.stdout, " with changes")
+		}
+		fmt.Fprint(c.stdout, ")")
+	}
+	fmt.Fprintf(c.stdout, ", reads MCF %s\n", strings.Join(built.Reads, " and "))
+	return nil
 }
 
 func (c *command) capabilities() error { return c.json(mcf.Capabilities()) }

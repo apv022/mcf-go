@@ -1,3 +1,4 @@
 /mcf-go
 *.test
 __pycache__/
+/dist/
