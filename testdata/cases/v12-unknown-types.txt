@@ -1,0 +1,29 @@
+Section 37.1, stages 2 and 3: an empty type is an unknown one, and the list of datasets itself belongs to the datasets.
+want: MCF_FIGURE_VIEW_UNSUPPORTED lesson.mcf:10, MCF_DATASET_INVALID lesson.mcf:13, MCF_QUESTION_TYPE_UNSUPPORTED lesson.mcf:16
+-- manifest.yaml --
+mcf: "1.2-rc.1"
+kind: lesson
+id: p
+title: P
+language: en
+version: "1.0.0"
+entry: lesson.mcf
+-- lesson.mcf --
+---
+id: lesson
+title: Lesson
+---
+:::mcf-activity
+type: practice
+id: a
+:::
+```mcf-figure
+{id: f, description: D, views: [{type: ""}]}
+```
+```mcf-figure
+{id: g, description: D, datasets: [], views: [{type: diagram, extent: {x: [0, 1], y: [0, 1]}, marks: [{type: line, x: 0}]}]}
+```
+```mcf-question
+{id: q, type: "", prompt: P}
+```
+:::mcf-end

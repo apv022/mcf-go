@@ -378,7 +378,7 @@ func (c *figureChecker) check() (f *Figure, sound bool) {
 func (c *figureChecker) types() {
 	for _, v := range c.n.get("views").list() {
 		kind := v.get("type")
-		if kind.text() == "" {
+		if kind == nil || kind.kind != kindString { // a fault of shape
 			continue
 		}
 		if !slices.Contains(viewTypes, kind.str) {
@@ -390,7 +390,7 @@ func (c *figureChecker) types() {
 			continue
 		}
 		for _, m := range v.get("marks").list() {
-			if kind := m.get("type"); kind.text() != "" && known[kind.str] == nil {
+			if kind := m.get("type"); kind != nil && kind.kind == kindString && known[kind.str] == nil {
 				c.fail("MCF_FIGURE_VIEW_UNSUPPORTED", kind, "mark type %q is not defined for a %s", clip(kind.str), v.get("type").str)
 			}
 		}
@@ -427,6 +427,9 @@ func (c *figureChecker) shape() {
 	var found []violation
 	schemaFor("1.2/figure.schema.json").check(c.n, "", figureInvalid, &found)
 	for _, v := range found {
+		if v.code == figureInvalid && strings.HasPrefix(v.message, "datasets: ") { // the list itself
+			v.code = datasetInvalid
+		}
 		c.fail(v.code, &node{line: v.line, column: v.column}, "%s", v.message)
 	}
 	n := c.n

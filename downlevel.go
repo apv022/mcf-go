@@ -513,7 +513,7 @@ func (d *downleveler) steps(n *node, figures map[string]*Figure) []string {
 	out.rich("", n.get("introduction"), "")
 	for i, step := range n.get("steps").items {
 		name := "**Step " + strconv.Itoa(i+1)
-		if step.has("title") {
+		if !blankText(step.get("title").text()) {
 			out.rich(name+": ", step.get("title"), "**")
 		} else {
 			out = append(out, name+"**")

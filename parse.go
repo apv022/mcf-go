@@ -882,7 +882,7 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 	// In MCF 1.2 a fault ends the checks that build on it (section 37.1).
 	before := p.errors
 	stop := func() bool { return p.edition.blocks && p.errors > before }
-	if kind.text() != "" && !slices.Contains(p.edition.questionTypes, kind.str) {
+	if kind != nil && kind.kind == kindString && !slices.Contains(p.edition.questionTypes, kind.str) {
 		p.report("MCF_QUESTION_TYPE_UNSUPPORTED", file, kind, id, "question type %q is not supported", clip(kind.str))
 		if p.edition.blocks {
 			seen[id] = true

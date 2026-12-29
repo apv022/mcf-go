@@ -228,7 +228,7 @@ class Findings:
             reason = next((reason for pattern, reason in self.explained if re.search(pattern, key)), None)
             unexplained += reason is None
             print(f"{len(examples):6} {key}\n       {'= ' + reason if reason else 'NOT EXPLAINED'}")
-            for example in examples[: show if reason is None else 0]:
+            for example in examples[: show if reason is None or show > 5 else 0]:
                 print(f"       e.g. {example}")
         return unexplained
 
@@ -242,13 +242,22 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--show", type=int, default=2, help="examples printed for each unexplained group")
     parser.add_argument("--keep", help="folder to keep the damaged packages in")
-    parser.add_argument("paths", nargs="+")
+    parser.add_argument("--candidate", action="store_true", help="compare MCF 1.2-rc.1 on the corpus of --spec instead; see compare12.py")
+    parser.add_argument("--expressions", type=int, default=3000, help="random expressions with --candidate")
+    parser.add_argument("--python-command", default=sys.executable, help="interpreter that has the dependencies of mcf-python")
+    parser.add_argument("paths", nargs="*")
     args = parser.parse_args()
     explained = json.loads((HERE / "explained.json").read_text())
     rng = random.Random(args.seed)
     temporary = Path(args.keep or tempfile.mkdtemp(prefix="mcf-compare-"))
     temporary.mkdir(exist_ok=True)
     try:
+        if args.candidate:
+            import compare12
+
+            unexplained = compare12.compare(args, rng, temporary, Findings)
+            print(f"\n{unexplained} groups not explained")
+            return 1 if unexplained else 0
         packages = list(find_packages(args.paths, temporary))
         originals = len(packages)
         small = [item for item in packages if item.is_dir() and sum(1 for _ in item.rglob("*")) < 40]
