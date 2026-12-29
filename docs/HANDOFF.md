@@ -2,12 +2,15 @@
 
 ## State
 
-- Branch `build/compiler`. MCF 1.0 and 1.1 are complete: parsing, validation, package sets, evaluation, source writer, archives, HTML export,
-  command. Version 0.2.0; nothing is released or tagged.
-- The corpus of mcf-spec `4941858` passes: 186 cases, listed in `CONFORMANCE.md`. The comparison with three other implementations has no
-  unexplained difference (`COMPARISON.md`).
+- Branch `build/compiler`, version 0.3.0; nothing is released or tagged. MCF 1.0 and 1.1 are complete, and so is the release candidate
+  1.2-rc.1: validation, evaluation (`Judge`, `Figure`, package `expr`), writer, `Downlevel`, static drawings, exported pages.
+- The corpus of 1.0 and 1.1 at mcf-spec `4941858` passes (186 cases), that of 1.2 at `5ff3dd5` too (729 cases); `CONFORMANCE.md`.
+- Three independent implementations of 1.2 agree on 20,840 packages; the explained differences are in `COMPARISON.md`.
+- Exported pages of 1.2: a figure is an element `<div class="mcf-figure" data-figure="JSON">` that holds its static form (the author's image or our
+  drawing, table, text, description, caption). `reader/figures.js` from mcf-npm (`MCFFigures.mountFigure`) replaces it in the browser. A build
+  without that file works, shows the static form, and says which questions need the figure. Worked examples open step by step; the five new
+  question types have inputs, and `reader/evaluate.js` judges them.
 - CI (`.github/workflows/ci.yml`) has not run yet. Its steps were run on Linux by hand; macOS and Windows were only compiled and vetted.
-- 1.4 MB of course text parses in 0.1 s with 16 MB of memory.
 
 ## Decisions
 
@@ -21,30 +24,18 @@
   (section 15 has no exception; audit B10 in mcf-spec).
 - Where 1.1 leaves a rule open and the 1.2 candidate settles it without changing 1.1 (word counts, order of normalization, units), the
   candidate's rule is used for every version, because `Evaluate` does not know the version of a question.
+- The compiler computes the answers of `expression` and `matrix` questions at the fixed points and puts the values into the page, so the page
+  only parses what the learner types. `testdata/page-cases.json` holds what Go says about the corpus; Node runs it.
+- In a page, a question whose figure cannot start counts as pending: the score is provisional and nothing is passed.
+- `Capabilities` speaks of 1.1 and claims its classes; `CandidateCapabilities` lists what works for 1.2 and claims none.
 - An optional text given as `""` is left out of the model.
-
-## Where MCF 1.2-rc.1 goes
-
-The candidate is on branch `mcf-1.2-candidate` of mcf-spec (`versions/1.2-rc.1/spec/MCF.md`, `schemas/1.2`, `conformance/1.2`).
-
-1. `schemas/1.2/`: copy the files. They are embedded and linked by themselves; `TestEmbeddedSchemas` says when a keyword or pattern is new.
-2. `editions` in `parse.go`: add `"1.2-rc.1"` with `schemas: "1.2"`, its question types, their schema definitions, and the fences
-   `mcf-figure` and `mcf-steps`. Express every other difference as a field of `edition`; do not compare version strings elsewhere.
-   Differences known so far: scalars (section 4 reads only lower-case `true` and `false` and no `0x1F`: `resolveScalar` through
-   `yamlProfile`), only backtick fences count (section 10, rule 12: `splitBlocks`), and a repeated key in a fence has the code of the
-   fence (section 37: `parser.yaml`).
-3. `parser.activity`: a case per new fence; `parser.question` and `questionRules` for the new types. IDs of figures belong in
-   `lessonScope`. Put the expression language and the simulation into files of their own.
-4. `model.go`: new fields and types. `write.go` needs their placeholders in `activityBody`, and `checkRoundTrip` tests them.
-5. `evaluate.go`: new cases in `Evaluate`; the JSON shapes are in section 32.1. Mirror them in `reader/evaluate.js`.
-6. `export.go` and `reader/`: figures, steps and their fallbacks.
-7. `conformance.go`: a runner for `conformance/1.2/suite.yaml` beside `run`. `scripts/update-corpus.sh` leaves 1.2 out on purpose; add its
-   paths and move the recorded commit. `Capabilities` reads `editions["1.1"]`.
-8. `testdata/cases/version-candidate.txt` expects the version to be refused, and `v11-figure-fence.txt` that a 1.1 package keeps such a
-   fence as code. Change the first, never the second. Remove the entry `Version 1.2-rc.1` from `scripts/compare/explained.json`.
 
 ## Open
 
+- Questions about the 1.2 text (27) were handed to the specification; answers may change codes in rare cases.
+- When 1.2 is final: change `Candidate`, copy the corpus with `scripts/update-corpus.sh`, and claim the classes in `Capabilities`.
+- `mcf.Evaluate` and the page accept what a person types; `Judge` accepts only the shapes of section 32.1.
+- Two names in a drawing are kept apart, but not a name and a curve.
 - A tab right after `- `, and a block scalar that starts with a line of spaces and a tab, are valid YAML 1.2 but refused, because of the
   YAML library. The message says to use spaces.
 - `learning_outcomes` of a question that name no declared outcome are not reported; the format has no code for it (audit D3).

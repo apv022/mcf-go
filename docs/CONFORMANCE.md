@@ -295,6 +295,37 @@ Reading, writing and reading again gives the same value and the same bytes.
 | `SOURCE` | origin of this copy |
 | `fixtures/README.md` | describes the fixtures |
 
-Not copied, because it is not part of the 1.0 or 1.1 corpus: `conformance/1.2`, `fixtures/1.2`, `schemas/1.2`, `versions/1.2-rc.1` and
+Not in this copy, because it is not part of the 1.0 or 1.1 corpus: `conformance/1.2`, `fixtures/1.2`, `schemas/1.2`, `versions/1.2-rc.1` and
 `courses/interactive-showcase`, which declare another version, the specification text in `spec` and `versions/1.0`, and the
 website. MCF 1.0 has no case files of its own; its schemas and two packages are in the lists above.
+
+## MCF 1.2 release candidate
+
+No class is claimed for a candidate. `TestConformanceCandidate` runs `conformance/1.2/suite.yaml` of commit `5ff3dd5cf32517d53647980421d648919336c1c3`,
+copied to `testdata/spec-1.2`: 729 cases, all passing.
+
+| File | Group | Cases |
+|---|---|---|
+| `schemas/1.2` | schema | 13 |
+| `conformance/1.2/limits.yaml` | limit | 34 |
+| `conformance/1.2/expression-cases.json` | expression: authored | 189 |
+| `conformance/1.2/expression-cases.json` | expression: context | 17 |
+| `conformance/1.2/expression-cases.json` | expression: limits | 7 |
+| `conformance/1.2/expression-cases.json` | expression: learner | 39 |
+| `conformance/1.2/model-cases.json` | model | 13 |
+| `conformance/1.2/mark-cases.yaml` | mark | 15 |
+| `conformance/1.2/figure-cases.yaml` | figure | 83 |
+| `conformance/1.2/limit-cases.json` | limit case | 30 |
+| `conformance/1.2/question-cases.yaml` | question | 44 |
+| `conformance/1.2/evaluation-cases.yaml` | evaluation | 130 |
+| `conformance/1.2/steps-cases.yaml` | steps | 11 |
+| `conformance/1.2/text-cases.yaml` | label text | 15 |
+| `conformance/1.2/text-cases.yaml` | counting | 14 |
+| `conformance/1.2/text-cases.yaml` | normalization | 10 |
+| `conformance/1.2/text-cases.yaml` | scalar | 17 |
+| `conformance/1.2/lesson-cases.yaml` | lesson | 16 |
+| `conformance/1.2/lesson-cases.yaml` | fallback | 2 |
+| `conformance/1.2/capability-cases.yaml` | capability | 4 |
+| `conformance/1.2/suite.yaml` | package | 12 |
+| `conformance/1.2/suite.yaml` | downlevel | 4 |
+| `conformance/1.2/error-codes.yaml` | error catalog | 10 |

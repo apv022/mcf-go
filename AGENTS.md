@@ -13,7 +13,9 @@ schemas and corpus are in https://github.com/apv022/mcf-spec; its 1.0 and 1.1 pa
 - Raise `Version` when the same input can give another result. Theoria derives its data again when it changes.
 - Packages are hostile input. New work on them needs a bound and a test. No step may run in time quadratic in the input.
 - What the exported page computes (`reader/evaluate.js`) must equal `evaluate.go`. Cases go to `testdata/evaluation.json`, which
-  both run.
+  both run. For 1.2, `TestPageCases -update` writes `testdata/page-cases.json` from the corpus, and Node runs it.
+- `reader/figures.js` and `reader/figures.css` are built in mcf-npm (`src/interactive`). Never edit them here.
+- mcf-npm and mcf-python implement 1.2 independently. Settle questions by the text, never by their code.
 - `schemas/` holds unchanged copies from mcf-spec, except `schemas/local`. `testdata/spec` is a copy too: change it only with
   `scripts/update-corpus.sh`.
 - No Node or Python at run time. Four dependencies are enough; pin and justify a new one, and add it to
@@ -28,11 +30,12 @@ go vet ./... && go test ./...                             # a few seconds
 go test -race ./...
 go test -run TestConformance -update .                    # rewrite docs/CONFORMANCE.md
 MCF_SPEC=../mcf-spec go test -run TestConformanceCheckout .   # another checkout of the corpus
-go test -run XXX -fuzz FuzzLesson -fuzztime 1m -fuzzminimizetime 20x .   # also FuzzManifest, FuzzYAML, FuzzArchive, FuzzEvaluate, FuzzRender
+go test -run XXX -fuzz FuzzLesson -fuzztime 1m -fuzzminimizetime 20x .   # also FuzzManifest, FuzzFigure, FuzzYAML, FuzzArchive, FuzzEvaluate, FuzzRender
 MCF_BENCH=/path/to/course go test -run XXX -bench . .
 node scripts/reader_test.mjs                              # evaluate.js against testdata/evaluation.json
 CHROME=... NODE_PATH=... node scripts/browser_test.mjs ./mcf-go   # exported pages in a browser
 scripts/update-corpus.sh ../mcf-spec COMMIT               # new corpus; --check compares
+scripts/update-figures.sh DIRECTORY                        # new figures.js and figures.css for the exported pages
 scripts/build.sh                                          # binaries for all systems in dist/
 ```
 
@@ -50,6 +53,10 @@ scripts/build.sh                                          # binaries for all sys
 | `model.go`, `write.go` | normalized model; source writer, `Pack`, `Unpack` |
 | `archive.go` | ZIP reader with the rules of section 21 |
 | `evaluate.go` | answers, scores, rubrics, completion rules |
+| `figure.go`, `simulate.go`, `graph.go`, `csv.go`, `label.go`, `steps.go`, `expr/` | 1.2: checking and computing figures and worked examples |
+| `judge.go` | 1.2: responses and results of section 32 |
+| `svg.go` | static drawings of figures |
+| `downlevel.go` | 1.1 from 1.2 |
 | `render.go`, `export.go`, `reader/` | sanitized HTML; offline pages |
 | `conformance.go` | runner of the mcf-spec corpus |
 | `testdata/cases/*.txt` | one small package per rule: comment, `want:` codes with file and line, files |

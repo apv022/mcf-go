@@ -71,6 +71,8 @@
     ["^codes: npm: go \\[\"MCF_FIGURE_REFERENCE_UNRESOLVED\", \"MCF_QUESTION_FIELDS_INVALID\"\\]; npm \\[\"MCF_FIGURE_REFERENCE_UNRESOLVED\"\\]", "1.2: several faults"],
     ["^downlevel files: npm: go \\[\\[\\{\"evaluation\": \"(completion|manual)\"", "1.2: a blank starter"],
     ["^downlevel files: go: ", "1.2: empty test strings"],
+    ["^codes: npm: go \\[\"MCF_ID_DUPLICATE\", \"MCF_QUESTION_FIELDS_INVALID\"\\]; npm \\[\"MCF_ID_DUPLICATE\"\\]", "1.2: a figure with faults"],
+    ["^codes: npm: go \\[\"MCF_FIGURE_REFERENCE_UNRESOLVED\"\\]; npm \\[\"MCF_EXPRESSION_INVALID\", \"MCF_FIGURE_REFERENCE_UNRESOLVED\"\\]", "1.2: consequences"],
     ["^accepted: npm: go false; npm \"crash\"", "1.2: crashes"],
     ["^expressions: (go|npm|python|go\\+npm\\+python): go -?[0-9.e+-]+; npm -?[0-9.e+-]+; python -?[0-9.e+-]+$", "1.2: last digits"]
   ]

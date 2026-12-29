@@ -192,10 +192,38 @@ repository's own tests:
 		fmt.Fprintf(&out, "| `%s` | %s |\n", name, notRun[name])
 	}
 	out.WriteString(`
-Not copied, because it is not part of the 1.0 or 1.1 corpus: ` + "`conformance/1.2`, `fixtures/1.2`, `schemas/1.2`, `versions/1.2-rc.1`" + ` and
+Not in this copy, because it is not part of the 1.0 or 1.1 corpus: ` + "`conformance/1.2`, `fixtures/1.2`, `schemas/1.2`, `versions/1.2-rc.1`" + ` and
 ` + "`courses/interactive-showcase`" + `, which declare another version, the specification text in ` + "`spec`" + ` and ` + "`versions/1.0`" + `, and the
 website. MCF 1.0 has no case files of its own; its schemas and two packages are in the lists above.
 `)
+	candidate, err := os.ReadFile(candidateCorpus + "/SOURCE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report = runCandidate(t, os.DirFS(candidateCorpus))
+	_, commit, _ = strings.Cut(string(candidate), "commit: ")
+	fmt.Fprintf(&out, `
+## MCF 1.2 release candidate
+
+No class is claimed for a candidate. `+"`TestConformanceCandidate`"+` runs `+"`conformance/1.2/suite.yaml`"+` of commit `+"`%s`"+`,
+copied to `+"`testdata/spec-1.2`"+`: %d cases, all passing.
+
+| File | Group | Cases |
+|---|---|---|
+`, strings.TrimSpace(commit), report.Passed)
+	counts, order := map[[2]string]int{}, [][2]string{}
+	for _, c := range report.Cases {
+		row := [2]string{c.File, c.Group}
+		if c.Group == "schema" {
+			row[0] = path.Dir(c.File)
+		}
+		if counts[row]++; counts[row] == 1 {
+			order = append(order, row)
+		}
+	}
+	for _, row := range order {
+		fmt.Fprintf(&out, "| `%s` | %s | %d |\n", row[0], row[1], counts[row])
+	}
 	return out.String()
 }
 

@@ -143,7 +143,8 @@ given. mcf-python refuses an empty `description` in 1.0.
 
 ## Version 1.2-rc.1
 
-The checkout of the reference checker reads the candidate already.
+mcf-npm 1.1.0 and the reference checker refuse the candidate; mcf-go accepts it. The rest of this page is about 1.0 and 1.1, the section
+"The 1.2 release candidate" at the end about the candidate.
 
 ## Counting
 
@@ -177,3 +178,46 @@ only here.
 - `{"value": null}` was judged as the number 0.
 - `1,5` was judged as 1 with a wrong unit instead of as not a number.
 - Completion questions counted in an activity's score; mcf-npm leaves them out and the 1.2 candidate says so.
+
+## The 1.2 release candidate
+
+```bash
+python3 scripts/compare/compare.py --candidate --npm ../mcf-npm --python ../mcf-python \
+  --python-command ../mcf-python/.venv/bin/python --spec ../mcf-spec --mutations 5000 --expressions 12000 --seed 41
+```
+
+mcf-go, mcf-python (1.2.0rc1) and mcf-npm (1.2.0-rc.1, `eeb804f`) were written independently from the text and answer the same requests:
+the packages of `conformance/1.2/suite.yaml`, one lesson for each figure, steps and question case, changed copies of these, answers to
+every question, and random expressions. Seeds 41 to 44, run on 2026-12-29 with mcf-spec `5ff3dd5`:
+
+| Compared | Alike in all three |
+|---|---|
+| accepted or refused | 20,840 of 20,840 packages (4 x 210 are the undamaged ones) |
+| question types and features of accepted packages | 2,303 of 2,303 |
+| set of error codes of refused packages | 18,090 of 18,537 |
+| status, fraction and feedback of answers | 20,027 of 20,027 |
+| random expressions: accepted, and the value | 47,986 of 48,000 |
+| downlevel report | 2,303 of 2,303 |
+| downlevel files, YAML by value and Markdown exactly | 4,763 of 4,766 |
+
+The differences, by the names that `explained.json` uses. Unclear text is in the list of questions to the specification.
+
+- **1.2: several faults.** Section 37.1 reports every independent fault of a stage. mcf-npm stops after the schema and misses, for example,
+  a wrong grid of the model beside a missing field of a view, so mcf-go and mcf-python are right. mcf-python misses an unknown field beside
+  an invalid ID; there mcf-go is right.
+- **1.2: identifiers.** A question ID that is no string: mcf-npm says `MCF_ID_INVALID`, the others `MCF_QUESTION_FIELDS_INVALID`. The text is
+  unclear.
+- **1.2: consequences.** mcf-npm also checks the questions of a worked example that is refused, an ordering answer with repeated items, and an
+  expression whose figure does not exist. Section 37.1 leaves out consequences, so the others are right.
+- **1.2: order of stages.** mcf-npm reports a fault of an expression although the answer already has a value that cannot be set, which is an
+  earlier stage.
+- **1.2: a figure with faults.** What is still tested about a question whose figure has a fault is unclear; mcf-go tests most.
+- **1.2: a zero with a relative tolerance.** The stage of this rule is unclear.
+- **1.2: edge of a tolerance.** mcf-python subtracts binary fractions, so 1.01 is not within 1% of 1. The text does not say.
+- **1.2: empty test strings, a blank starter.** Section 36 does not say how to write them.
+- **1.2: last digits.** Section 27.6 allows different last digits of `sin`, `pow` and others; `csc(pi)` or `floor(sin(1e80))` makes them large.
+  An example whose value is a boolean, and a downlevel file with blank text, are printed without an explanation, to be read.
+- **1.2: crashes.** mcf-npm fails on a check without an ID whose `prompt` is a number.
+
+What it changed: mcf-go gives an empty `type` the code of an unknown one and an empty `datasets` list `MCF_DATASET_INVALID`, and writes the
+heading of a step whose title is blank. mcf-python had more to change; see its history.
