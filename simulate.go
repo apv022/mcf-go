@@ -300,7 +300,9 @@ func (c markCopy) values(field string, variables ...float64) []float64 {
 	}
 	out := make([]float64, len(list))
 	for i, x := range list {
-		out[i] = c.s.e.Number(x, locals...)
+		if out[i] = math.NaN(); c.s.e.Operations <= c.s.budget {
+			out[i] = c.s.e.Number(x, locals...)
+		}
 	}
 	return out
 }
