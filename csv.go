@@ -22,7 +22,7 @@ func readCSV(data []byte, columns []string) (rows [][]float64, problem string) {
 		return nil, "the file is not valid UTF-8"
 	}
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	for len(lines) > 0 && lines[len(lines)-1] == "" {
+	for len(lines) > 0 && strings.Trim(lines[len(lines)-1], " \t") == "" {
 		lines = lines[:len(lines)-1]
 	}
 	if len(lines) == 0 {

@@ -486,6 +486,31 @@ func (r *candidateRun) texts(file string, cases *node) error {
 		}
 		r.result(file, "normalization", caseName(c, i), problem)
 	}
+	for i, c := range cases.get("csv").list() {
+		var columns []string
+		for _, column := range c.get("columns").list() {
+			columns = append(columns, column.text())
+		}
+		rows, problem := readCSV([]byte(c.get("text").text()), columns)
+		if c.has("invalid") {
+			if problem != "" {
+				problem = ""
+			} else {
+				problem = "it was accepted"
+			}
+		} else if want := c.get("rows").list(); problem == "" {
+			same := len(rows) == len(want)
+			for j := 0; same && j < len(want); j++ {
+				same = slices.EqualFunc(rows[j], want[j].list(), func(got float64, want *node) bool {
+					return got == want.num || got != got && want.kind == kindNull
+				})
+			}
+			if !same {
+				problem = fmt.Sprintf("read %v", rows)
+			}
+		}
+		r.result(file, "CSV", caseName(c, i), problem)
+	}
 	for _, c := range cases.get("scalars").list() {
 		n, err := parseYAML(c.get("text").text(), 1, plainProfile)
 		problem := ""

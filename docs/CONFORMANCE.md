@@ -302,7 +302,7 @@ website. MCF 1.0 has no case files of its own; its schemas and two packages are 
 ## MCF 1.2 release candidate
 
 No class is claimed for a candidate. `TestConformanceCandidate` runs `conformance/1.2/suite.yaml` of commit `e7d70a79407a1f2d1c767cf7cf7ad8d67d4a9357`,
-copied to `testdata/spec-1.2`: 804 cases, all passing.
+copied to `testdata/spec-1.2`: 821 cases, all passing.
 
 | File | Group | Cases |
 |---|---|---|
@@ -322,6 +322,7 @@ copied to `testdata/spec-1.2`: 804 cases, all passing.
 | `conformance/1.2/text-cases.yaml` | label text | 16 |
 | `conformance/1.2/text-cases.yaml` | counting | 14 |
 | `conformance/1.2/text-cases.yaml` | normalization | 10 |
+| `conformance/1.2/text-cases.yaml` | CSV | 17 |
 | `conformance/1.2/text-cases.yaml` | scalar | 26 |
 | `conformance/1.2/lesson-cases.yaml` | lesson | 29 |
 | `conformance/1.2/lesson-cases.yaml` | fallback | 3 |
