@@ -88,6 +88,27 @@ type drawing struct {
 	height float64 // used so far
 	points int
 	clips  int
+	taken  []box // text inside the current plane
+}
+
+type box struct{ left, top, right, bottom float64 }
+
+// textBox is the space of a line of text as d.text writes it.
+func textBox(x, y float64, anchor string, runs []LabelRun) box {
+	width := runsWidth(runs, textSize)
+	switch anchor {
+	case "middle":
+		x -= width / 2
+	case "end":
+		x -= width
+	}
+	return box{x, y - 0.8*textSize, x + width, y + 0.2*textSize}
+}
+
+func (d *drawing) free(b box) bool {
+	return !slices.ContainsFunc(d.taken, func(o box) bool {
+		return b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom
+	})
 }
 
 func (d *drawing) print(format string, args ...any) { fmt.Fprintf(&d.out, format, args...) }
@@ -280,8 +301,12 @@ func minus(s string) string { return strings.Replace(s, "-", "−", 1) }
 func valueRuns(label []LabelRun, value []LabelRun, unit string) []LabelRun {
 	runs := slices.Clone(label)
 	if value != nil {
-		if len(runs) > 0 {
-			runs = append(runs, LabelRun{" = ", "base"})
+		if last := len(runs) - 1; last >= 0 {
+			sign := " = "
+			if text := strings.TrimRight(runs[last].Text, " "); strings.HasSuffix(text, "=") || strings.HasSuffix(text, ":") {
+				sign = " "
+			}
+			runs = append(runs, LabelRun{sign, "base"})
 		}
 		runs = append(runs, value...)
 		if unit != "" {
@@ -724,6 +749,7 @@ func (d *drawing) plane(v *view) {
 	clip := fmt.Sprintf("clip-%s-%d", d.prefix, d.clips)
 	d.print(`<clipPath id="%s"><rect x="%s" y="%s" width="%s" height="%s"/></clipPath><g clip-path="url(#%s)">`,
 		clip, short(p.left-1), short(p.top-1), short(p.right-p.left+2), short(p.bottom-p.top+2), clip)
+	d.taken = nil
 	var labels []func()
 	var entries []legendEntry
 	for _, m := range v.marks {
@@ -772,15 +798,35 @@ func (d *drawing) placeLabel(p *plane, at point, runs []LabelRun) {
 	if at.x < p.left-2 || at.x > p.right+2 || at.y < p.top-2 || at.y > p.bottom+2 {
 		return // the mark is outside the picture
 	}
-	width := runsWidth(runs, textSize)
-	anchor, x, y := "start", at.x+7, at.y-6
-	if x+width > p.right {
-		anchor, x = "end", at.x-7
+	// The first place that lies in the picture and covers no other text, or the
+	// first that lies in the picture.
+	type spot struct {
+		anchor string
+		x, y   float64
 	}
-	if y-textSize < p.top {
-		y = at.y + 15
+	var fallback, chosen *spot
+	for _, y := range []float64{at.y - 6, at.y + 15, at.y + 4, at.y - 20, at.y + 29} {
+		for _, s := range []spot{{"start", at.x + 7, y}, {"end", at.x - 7, y}} {
+			b := textBox(s.x, s.y, s.anchor, runs)
+			if b.left < p.left || b.right > p.right || b.top < p.top-2 || b.bottom > p.bottom+2 {
+				continue
+			}
+			if fallback == nil {
+				fallback = &s
+			}
+			if chosen == nil && d.free(b) {
+				chosen = &s
+			}
+		}
 	}
-	d.text(x, y, textSize, anchor, runs, ink, "", true)
+	if chosen == nil {
+		chosen = fallback
+	}
+	if chosen == nil {
+		chosen = &spot{"start", at.x + 7, at.y - 6}
+	}
+	d.taken = append(d.taken, textBox(chosen.x, chosen.y, chosen.anchor, runs))
+	d.text(chosen.x, chosen.y, textSize, chosen.anchor, runs, ink, "", true)
 }
 
 func (d *drawing) legendFor(m *mark, runs []LabelRun) legendEntry {
@@ -1116,6 +1162,7 @@ func (d *drawing) planeMark(p *plane, c markCopy) (place *point, visible bool) {
 		d.line(points, false, s.stroke())
 		label := at(start+sweep/2, radius+10)
 		if runs := d.markLabel(c); len(runs) > 0 {
+			d.taken = append(d.taken, textBox(label.x, label.y+4, "middle", runs))
 			d.text(label.x, label.y+4, textSize, "middle", runs, ink, "", true)
 		}
 		return &label, false // the label is written here
@@ -1133,7 +1180,11 @@ func (d *drawing) planeMark(p *plane, c markCopy) (place *point, visible bool) {
 		if n.get("emphasis").text() == "strong" {
 			attributes = `font-weight="600"`
 		}
-		d.text(at.x, at.y+4, textSize, firstText(n.get("align").text(), "middle"), valueRuns(ParseLabel(n.get("text").text()), value, n.get("unit").text()), ink, attributes, true)
+		anchor, runs := firstText(n.get("align").text(), "middle"), valueRuns(ParseLabel(n.get("text").text()), value, n.get("unit").text())
+		if attributes == "" { // not rotated
+			d.taken = append(d.taken, textBox(at.x, at.y+4, anchor, runs))
+		}
+		d.text(at.x, at.y+4, textSize, anchor, runs, ink, attributes, true)
 		return nil, true
 	}
 	return nil, false

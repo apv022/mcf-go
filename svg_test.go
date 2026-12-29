@@ -94,3 +94,19 @@ func TestDrawings(t *testing.T) {
 		}
 	}
 }
+
+// TestLabelsKeepApart places several names at one point of a picture.
+func TestLabelsKeepApart(t *testing.T) {
+	d := &drawing{}
+	p := &plane{left: 10, top: 10, right: 350, bottom: 200}
+	for range 6 {
+		d.placeLabel(p, point{180, 100}, plainRuns("the same place"))
+	}
+	for i, a := range d.taken {
+		for _, b := range d.taken[:i] {
+			if a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom {
+				t.Errorf("%v covers %v", a, b)
+			}
+		}
+	}
+}
