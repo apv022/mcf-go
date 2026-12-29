@@ -191,6 +191,15 @@ def same_number(a, b):
     return math.isclose(a, b, rel_tol=1e-9, abs_tol=1e-12)
 
 
+def without_blanks(value):
+    """Text without the spaces of lines that hold nothing else, or only a bullet."""
+    if isinstance(value, dict):
+        return {key: without_blanks(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [without_blanks(item) for item in value]
+    return re.sub(r"^([ \t]*-)?[ \t]+$", r"\1", value, flags=re.M) if isinstance(value, str) else value
+
+
 def decoded(root):
     """What a 1.1 reader gets from a package: values of YAML and exact text."""
     found = {}
@@ -205,7 +214,8 @@ def decoded(root):
             text = fence.sub("QUESTION", text)
             head = re.compile(r"^(---|:::mcf-activity)\n(.*?)^(?:---|:::)$", re.M | re.S)
             values += [yaml.safe_load(match[2]) for match in head.finditer(text)]
-            found[name] = [values, re.sub(r"\n{2,}", "\n\n", head.sub("HEAD", text)).strip()]
+            text = without_blanks(head.sub("HEAD", text))
+            found[name] = [without_blanks(values), re.sub(r"\n{2,}", "\n\n", text).strip()]
         else:
             found[name] = data
     return found

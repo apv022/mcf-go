@@ -69,8 +69,9 @@
     ["^codes: go: go \\[\"MCF_ID_INVALID\", \"MCF_QUESTION_FIELDS_INVALID\"\\]; npm \\[\"MCF_ID_INVALID\"\\]", "1.2: several faults"],
     ["^codes: npm: go \\[\"MCF_FIGURE_FIELDS_INVALID\"\\]; npm \\[\"MCF_FIGURE_FIELDS_INVALID\", \"MCF_FIGURE_REFERENCE_UNRESOLVED\"\\]", "1.2: consequences"],
     ["^codes: npm: go \\[\"MCF_FIGURE_REFERENCE_UNRESOLVED\", \"MCF_QUESTION_FIELDS_INVALID\"\\]; npm \\[\"MCF_FIGURE_REFERENCE_UNRESOLVED\"\\]", "1.2: several faults"],
-    ["^downlevel files: (go|npm): ", "1.2: blank and empty text"],
+    ["^downlevel files: npm: go \\[\\[\\{\"evaluation\": \"(completion|manual)\"", "1.2: a blank starter"],
+    ["^downlevel files: go: ", "1.2: empty test strings"],
     ["^accepted: npm: go false; npm \"crash\"", "1.2: crashes"],
-    ["^expressions: (go|npm|python): go -?[0-9.e+-]+; npm -?[0-9.e+-]+; python -?[0-9.e+-]+$", "1.2: last digits"]
+    ["^expressions: (go|npm|python|go\\+npm\\+python): go -?[0-9.e+-]+; npm -?[0-9.e+-]+; python -?[0-9.e+-]+$", "1.2: last digits"]
   ]
 }
