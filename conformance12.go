@@ -150,7 +150,7 @@ func (r *candidateRun) run() error {
 var canonicalLimits = map[string]int{
 	"fence_bytes": maxFenceBytes, "blocks_per_lesson": maxBlocks, "parameters": maxParameters, "definitions": maxDefinitions,
 	"datasets": maxDatasets, "observations": maxObservations, "choices": maxChoices, "dataset_columns": maxDatasetColumns,
-	"dataset_rows": maxDatasetRows, "csv_bytes": maxCSVBytes, "views": maxViews, "marks": maxMarks, "repeat_copies": maxRepeatCopies,
+	"dataset_rows": maxDatasetRows, "csv_bytes": maxCSVBytes, "views": maxViews, "marks": maxMarks, "axis_ticks": maxTicks, "feedback_cases": maxFeedbackCases, "repeat_copies": maxRepeatCopies,
 	"view_copies": maxViewCopies, "points": maxPoints, "flow_nodes": maxFlowNodes, "flow_edges": maxFlowEdges,
 	"timeline_events": maxTimelineEvents, "circuit_components": maxComponents, "table_columns": maxTableColumns, "states": maxStates,
 	"time_steps": maxTimeSteps, "run_operations": maxRunOperations, "expression_characters": expr.MaxCharacters,
@@ -597,7 +597,10 @@ func (r *candidateRun) downlevel(c *node) (string, error) {
 		if err := json.Unmarshal(want.json(), &expected); err != nil {
 			return "", err
 		}
-		if !slices.Equal(got.Report, expected) {
+		if !slices.EqualFunc(got.Report, expected, func(a, b Loss) bool { // what was lost is free text
+			a.Lost = b.Lost
+			return a == b
+		}) {
 			return fmt.Sprintf("the report is %v", got.Report), nil
 		}
 	}

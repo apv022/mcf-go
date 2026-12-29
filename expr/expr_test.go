@@ -39,6 +39,7 @@ func TestLocalsAndCalls(t *testing.T) {
 		"f(1, 2)": 21, "f(f(1, 2), f(3, 4))": 21 + 430, "g(2)": 2 + 10 + 10*(6+60),
 		"h(1)": 6 + 1 + 60, "sum(i, 1, 2, f(i, sum(j, 1, 2, f(j, i))))": 1 + 10*23 + 2 + 10*43,
 		"max(f(1, 1), f(0, 1), sum(i, 1, 3, i))": 11, "clamp(f(1, 0), f(2, 0), f(3, 0))": 2,
+		"sum(i, 2^53, 2^53, 1)": 1, "product(i, 2^53 - 1, 2^53, 2)": 4,
 	} {
 		if got := e.Number(compile(t, names, source, Options{})); got != want {
 			t.Errorf("%s = %v, want %v", source, got, want)

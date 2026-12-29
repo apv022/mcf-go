@@ -235,10 +235,12 @@ func (s *scene) simulate() *Run {
 }
 
 // span evaluates the range of a repeat. The count is 0 when the bounds are not
-// integers.
+// integers of at most 2^53 in magnitude, which is where every number is an
+// integer and adding 1 may change nothing.
 func (s *scene) span(r *repeat) (from, to float64, count int) {
 	from, to = s.e.Number(r.from), s.e.Number(r.to)
-	if from != math.Trunc(from) || to != math.Trunc(to) || to < from { // also when undefined
+	const largest = 1 << 53
+	if from != math.Trunc(from) || to != math.Trunc(to) || math.Abs(from) > largest || math.Abs(to) > largest || to < from { // also when undefined
 		return 0, 0, 0
 	}
 	return from, to, int(min(to-from+1, math.MaxInt32))

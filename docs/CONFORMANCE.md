@@ -5,7 +5,7 @@ a case of the corpus was not run, or when a corpus file was neither read nor exp
 
 mcf-go claims the classes validator, reader, writer and package reader, and so full, of MCF 1.1 section 24, which
 includes reading 1.0. The claim rests on the canonical corpus of
-[mcf-spec](https://github.com/apv022/mcf-spec) at commit `4941858a4a986bfb02a8645ce362964cea2fbfd6`, copied to `testdata/spec`, and on this
+[mcf-spec](https://github.com/apv022/mcf-spec) at commit `e7d70a79407a1f2d1c767cf7cf7ad8d67d4a9357`, copied to `testdata/spec`, and on this
 repository's own tests:
 
 | Class | Tests beside the corpus |
@@ -301,31 +301,31 @@ website. MCF 1.0 has no case files of its own; its schemas and two packages are 
 
 ## MCF 1.2 release candidate
 
-No class is claimed for a candidate. `TestConformanceCandidate` runs `conformance/1.2/suite.yaml` of commit `5ff3dd5cf32517d53647980421d648919336c1c3`,
-copied to `testdata/spec-1.2`: 729 cases, all passing.
+No class is claimed for a candidate. `TestConformanceCandidate` runs `conformance/1.2/suite.yaml` of commit `e7d70a79407a1f2d1c767cf7cf7ad8d67d4a9357`,
+copied to `testdata/spec-1.2`: 804 cases, all passing.
 
 | File | Group | Cases |
 |---|---|---|
 | `schemas/1.2` | schema | 13 |
-| `conformance/1.2/limits.yaml` | limit | 34 |
+| `conformance/1.2/limits.yaml` | limit | 36 |
 | `conformance/1.2/expression-cases.json` | expression: authored | 189 |
 | `conformance/1.2/expression-cases.json` | expression: context | 17 |
 | `conformance/1.2/expression-cases.json` | expression: limits | 7 |
 | `conformance/1.2/expression-cases.json` | expression: learner | 39 |
 | `conformance/1.2/model-cases.json` | model | 13 |
-| `conformance/1.2/mark-cases.yaml` | mark | 15 |
-| `conformance/1.2/figure-cases.yaml` | figure | 83 |
-| `conformance/1.2/limit-cases.json` | limit case | 30 |
-| `conformance/1.2/question-cases.yaml` | question | 44 |
-| `conformance/1.2/evaluation-cases.yaml` | evaluation | 130 |
-| `conformance/1.2/steps-cases.yaml` | steps | 11 |
-| `conformance/1.2/text-cases.yaml` | label text | 15 |
+| `conformance/1.2/mark-cases.yaml` | mark | 17 |
+| `conformance/1.2/figure-cases.yaml` | figure | 95 |
+| `conformance/1.2/limit-cases.json` | limit case | 35 |
+| `conformance/1.2/question-cases.yaml` | question | 56 |
+| `conformance/1.2/evaluation-cases.yaml` | evaluation | 143 |
+| `conformance/1.2/steps-cases.yaml` | steps | 13 |
+| `conformance/1.2/text-cases.yaml` | label text | 16 |
 | `conformance/1.2/text-cases.yaml` | counting | 14 |
 | `conformance/1.2/text-cases.yaml` | normalization | 10 |
-| `conformance/1.2/text-cases.yaml` | scalar | 17 |
-| `conformance/1.2/lesson-cases.yaml` | lesson | 16 |
-| `conformance/1.2/lesson-cases.yaml` | fallback | 2 |
+| `conformance/1.2/text-cases.yaml` | scalar | 26 |
+| `conformance/1.2/lesson-cases.yaml` | lesson | 29 |
+| `conformance/1.2/lesson-cases.yaml` | fallback | 3 |
 | `conformance/1.2/capability-cases.yaml` | capability | 4 |
-| `conformance/1.2/suite.yaml` | package | 12 |
+| `conformance/1.2/suite.yaml` | package | 15 |
 | `conformance/1.2/suite.yaml` | downlevel | 4 |
 | `conformance/1.2/error-codes.yaml` | error catalog | 10 |

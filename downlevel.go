@@ -12,6 +12,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/yuin/goldmark/ast"
+	gmtext "github.com/yuin/goldmark/text"
 )
 
 // This file writes MCF 1.1 from MCF 1.2-rc.1 (section 36).
@@ -339,8 +342,15 @@ func (d *downleveler) body(a *lexedActivity, lines []string, file string, figure
 	separated := -1                                       // the line before which a blank line was added
 	for _, b := range splitBlocks(a.body, a.bodyLine, editions[Candidate]) {
 		if b.fence == "" {
-			// A 1.1 reader takes some code blocks for questions that 1.2 does not.
-			for _, inner := range splitBlocks(strings.Split(b.text, "\n"), b.line, editions["1.1"]) {
+			// A 1.1 reader could take these code blocks for questions.
+			text := strings.Split(codeAsText(b.text), "\n")
+			for i, line := range text {
+				if at := b.line - 1 + i; line != lines[at] {
+					edits = append(edits, edit{at, at + 1, []string{line}})
+				}
+			}
+			// It also takes some lines for fences that are part of a comment or a list.
+			for _, inner := range splitBlocks(text, b.line, editions["1.1"]) {
 				if at := inner.line - 2; inner.fence != "" {
 					edits = append(edits, edit{at, at + 1, []string{strings.Replace(lines[at], inner.fence, "text", 1)}})
 				}
@@ -370,20 +380,19 @@ func (d *downleveler) body(a *lexedActivity, lines []string, file string, figure
 			}
 			continue
 		case "mcf-figure":
-			d.lost(file, id, "figure", "interaction")
+			d.lost(file, id, "figure", lostWith("interaction", n))
 			if blocks, err = d.figure(n, file, figures[id]); err != nil {
 				return nil, err
 			}
 		case "mcf-steps":
-			d.lost(file, id, "steps", "step-by-step display")
+			parts := []*node{n}
+			for _, step := range n.get("steps").list() {
+				parts = append(parts, step.get("check"))
+			}
+			d.lost(file, id, "steps", lostWith("step-by-step display", parts...))
 			blocks = d.steps(n, figures)
 		}
 		text := strings.Split(strings.Join(blocks, "\n\n"), "\n")
-		for i, line := range text {
-			if line == ":::" || line == ":::mcf-activity" || line == ":::mcf-end" {
-				text[i] = "&#58;" + line[1:]
-			}
-		}
 		// The blocks are paragraphs, so they need a blank line on both sides.
 		if from > first && !blank(from-1) && separated != from {
 			text = append([]string{""}, text...)
@@ -397,46 +406,96 @@ func (d *downleveler) body(a *lexedActivity, lines []string, file string, figure
 	return edits, nil
 }
 
+// lostWith adds the extensions that disappear with a block to what is lost.
+func lostWith(what string, parts ...*node) string {
+	var names []string
+	for _, part := range parts {
+		if extensions := part.get("extensions"); extensions != nil {
+			for _, k := range extensions.keys {
+				names = append(names, k.name)
+			}
+		}
+	}
+	if len(names) == 0 {
+		return what
+	}
+	slices.Sort(names)
+	return what + "; the extensions " + strings.Join(slices.Compact(names), ", ")
+}
+
+// codeAsText gives every code block whose info string starts with mcf- the info
+// string text, also inside lists and quotations.
+func codeAsText(source string) string {
+	if !strings.Contains(source, "mcf-") {
+		return source
+	}
+	type span struct{ from, to int }
+	var infos []span
+	_ = ast.Walk(blockParser.Parse(gmtext.NewReader([]byte(source))), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if fence, ok := n.(*ast.FencedCodeBlock); ok && entering && fence.Info != nil {
+			at := fence.Info.Segment
+			if strings.HasPrefix(source[at.Start:at.Stop], "mcf-") {
+				infos = append(infos, span{at.Start, at.Stop})
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	for _, info := range slices.Backward(infos) {
+		source = source[:info.from] + "text" + source[info.to:]
+	}
+	return source
+}
+
+// inserted prepares rich content that is written into an activity body. None of
+// its lines is a container marker there, none of its code blocks a question, and
+// one that is left open is closed, because it would swallow what follows.
+func inserted(source string) string {
+	lines := strings.Split(codeAsText(strings.TrimRight(source, " \t\n")), "\n")
+	opens := editions[Candidate].newFences(lines)
+	for i := 0; i < len(lines); i++ {
+		if fence := opens(i); fence != nil {
+			for i++; i < len(lines) && !fence.closes(lines[i]); i++ {
+			}
+			if i == len(lines) {
+				lines = append(lines, strings.Repeat(string(fence.marker), fence.length))
+			}
+			continue
+		}
+		if line := lines[i]; line == ":::" || line == ":::mcf-activity" || line == ":::mcf-end" {
+			lines[i] = "&#58;" + line[1:]
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// bulletList writes the items of a list, further lines indented.
+func bulletList(items []string) string {
+	var lines []string
+	for _, item := range items {
+		lines = append(lines, "- "+strings.ReplaceAll(strings.TrimRight(item, " \t\n"), "\n", "\n  "))
+	}
+	return strings.Join(lines, "\n")
+}
+
 // paragraphs collects Markdown blocks and leaves out empty ones.
 type paragraphs []string
 
 func (p *paragraphs) add(prefix, text, suffix string) {
-	if text = strings.TrimRight(text, " \t\n"); text != "" {
+	if text = strings.TrimRight(text, " \t\n"); !blankText(text) {
 		*p = append(*p, prefix+text+suffix)
 	}
 }
 
-// rich adds rich content. Code blocks in it that MCF 1.1 would take for
-// questions become ordinary ones, and one that is left open is closed, because it
-// would swallow what follows.
-func (p *paragraphs) rich(prefix string, n *node, suffix string) {
-	text := strings.TrimRight(n.text(), " \t\n")
-	if text == "" {
-		return
+// rich adds rich content.
+func (p *paragraphs) rich(prefix, text string) {
+	if !blankText(text) {
+		*p = append(*p, inserted(prefix+text))
 	}
-	lines := strings.Split(text, "\n")
-	var open *fenceOpening
-	for i, line := range lines {
-		if open != nil {
-			if open.closes(line) {
-				open = nil
-			}
-			continue
-		}
-		if open = openFence(line); open != nil && strings.HasPrefix(open.info, "mcf-") {
-			at := open.indent + open.length
-			lines[i] = line[:at] + strings.Replace(line[at:], open.info, "text", 1)
-		}
-	}
-	if open != nil {
-		lines = append(lines, strings.Repeat(string(open.marker), open.length))
-	}
-	p.add(prefix, strings.Join(lines, "\n"), suffix)
 }
 
 func (d *downleveler) figure(n *node, file string, f *Figure) ([]string, error) {
 	var out paragraphs
-	out.rich("**", n.get("title"), "**")
+	out.add("**", n.get("title").text(), "**")
 	description := plainText11(n.get("description").text())
 	fallback := n.get("fallback")
 	image := fallback.get("image").text()
@@ -470,8 +529,8 @@ func (d *downleveler) figure(n *node, file string, f *Figure) ([]string, error) 
 		}
 		out.add("", strings.Join(rows, "\n"), "")
 	}
-	out.rich("", fallback.get("text"), "")
-	out.rich("", n.get("caption"), "")
+	out.rich("", fallback.get("text").text())
+	out.rich("", n.get("caption").text())
 	return out, nil
 }
 
@@ -509,36 +568,35 @@ func tableRow(cells []*node) string {
 
 func (d *downleveler) steps(n *node, figures map[string]*Figure) []string {
 	var out paragraphs
-	out.rich("**", n.get("title"), "**")
-	out.rich("", n.get("introduction"), "")
+	out.add("**", n.get("title").text(), "**")
+	out.rich("", n.get("introduction").text())
 	for i, step := range n.get("steps").items {
 		name := "**Step " + strconv.Itoa(i+1)
 		if !blankText(step.get("title").text()) {
-			out.rich(name+": ", step.get("title"), "**")
+			out.add(name+": ", step.get("title").text(), "**")
 		} else {
 			out = append(out, name+"**")
 		}
-		out.rich("", step.get("content"), "")
-		out.rich("*Hint:* ", step.get("hint"), "")
+		out.rich("", step.get("content").text())
+		out.rich("*Hint:* ", step.get("hint").text())
 		check := step.get("check")
 		if check == nil {
 			continue
 		}
-		out.rich("*Check:* ", check.get("prompt"), "")
+		out.rich("*Check:* ", check.get("prompt").text())
 		var bullets []string
 		for _, name := range []string{"options", "premises", "responses", "items"} {
 			for _, item := range check.get(name).list() {
-				bullets = append(bullets, "- "+strings.TrimRight(item.get("text").text(), " \t\n"))
-			}
-			if len(bullets) > 0 && name != "premises" {
-				out = append(out, strings.Join(bullets, "\n"))
-				bullets = nil
+				bullets = append(bullets, item.get("text").text())
 			}
 		}
-		out.add("*Answer:* ", answerText(check, figures[check.get("figure").text()]), "")
-		out.rich("", check.get("explanation"), "")
+		if len(bullets) > 0 {
+			out.rich("", bulletList(bullets))
+		}
+		out.rich("*Answer:* ", answerText(check, figures[check.get("figure").text()]))
+		out.rich("", check.get("explanation").text())
 	}
-	out.rich("", n.get("conclusion"), "")
+	out.rich("", n.get("conclusion").text())
 	return out
 }
 
@@ -645,14 +703,13 @@ func (d *downleveler) question(n *node, file string, f *Figure) *node {
 	}
 	text := func(s string) *node { return &node{kind: kindString, str: s} }
 	explain := func(out *node, blocks paragraphs) {
-		if explanation := n.get("explanation"); explanation.text() != "" {
-			blocks.add("", explanation.str, "")
-		}
+		blocks.add("", n.get("explanation").text(), "")
 		if len(blocks) > 0 {
 			out.set("explanation", text(strings.Join(blocks, "\n\n")))
 		}
 	}
-	prompt := paragraphs{strings.TrimRight(n.get("prompt").text(), " \t\n")}
+	var prompt paragraphs // of the types that add something to it
+	prompt.rich("", n.get("prompt").text())
 	switch kind {
 	case "expression", "matrix", "manipulative":
 		answer := answerText(n, f)
@@ -666,13 +723,13 @@ func (d *downleveler) question(n *node, file string, f *Figure) *node {
 		out.set("points", &node{kind: kindNumber})
 		var columns []string
 		for _, column := range n.get("columns").list() {
-			line := "- " + strings.TrimRight(column.get("label").text(), " \t\n")
+			line := strings.TrimRight(column.get("label").text(), " \t\n")
 			if unit := column.get("unit").text(); unit != "" {
 				line += " (" + plainText11(unit) + ")"
 			}
 			columns = append(columns, line)
 		}
-		prompt = append(prompt, "*Record:*", strings.Join(columns, "\n"))
+		prompt = append(prompt, "*Record:*", bulletList(columns))
 		out.set("prompt", text(strings.Join(prompt, "\n\n")))
 		explain(out, nil)
 		d.lost(file, id, kind, "structured response")
@@ -683,7 +740,7 @@ func (d *downleveler) question(n *node, file string, f *Figure) *node {
 			out.set("evaluation", text(EvaluationManual))
 		}
 		prompt = append(prompt, "*Language:* "+plainText11(n.get("language").text()))
-		if starter := n.get("starter").text(); starter != "" {
+		if starter := n.get("starter").text(); !blankText(starter) {
 			prompt = append(prompt, codeBlock(starter))
 		}
 		if tests := n.get("tests").list(); len(tests) > 0 {
@@ -694,16 +751,16 @@ func (d *downleveler) question(n *node, file string, f *Figure) *node {
 					parts = append(parts, description)
 				}
 				if input := test.get("input"); input != nil {
-					parts = append(parts, "input "+codeSpan(oneLine(input.text())))
+					parts = append(parts, "input "+testText(input.text()))
 				}
-				parts = append(parts, "expected "+codeSpan(oneLine(test.get("expected").text())))
-				bullets = append(bullets, "- "+strings.Join(parts, "; "))
+				parts = append(parts, "expected "+testText(test.get("expected").text()))
+				bullets = append(bullets, strings.Join(parts, "; "))
 			}
-			prompt = append(prompt, "*Tests:*", strings.Join(bullets, "\n"))
+			prompt = append(prompt, "*Tests:*", bulletList(bullets))
 		}
 		out.set("prompt", text(strings.Join(prompt, "\n\n")))
 		var solution paragraphs
-		if source := n.get("solution").text(); source != "" {
+		if source := n.get("solution").text(); !blankText(source) {
 			solution = paragraphs{"**Solution:**", codeBlock(source)}
 		}
 		explain(out, solution)
@@ -720,7 +777,13 @@ func (d *downleveler) question(n *node, file string, f *Figure) *node {
 	return out
 }
 
-func oneLine(s string) string { return lineBreak.ReplaceAllString(s, `\n`) }
+// testText writes a string of a test in one line.
+func testText(s string) string {
+	if s == "" {
+		return "(empty)"
+	}
+	return codeSpan(lineBreak.ReplaceAllString(s, `\n`))
+}
 
 // longestRun returns the length of the longest run of backticks.
 func longestRun(s string) int {
@@ -736,14 +799,11 @@ func longestRun(s string) int {
 	return longest
 }
 
-// codeSpan writes text as a code span. Markdown has no empty one, so empty text
-// becomes a space.
+// codeSpan writes text that is not empty as a code span. A space at each side
+// keeps a backtick or a space at the ends.
 func codeSpan(s string) string {
-	if s == "" {
-		s = " "
-	}
 	fence := strings.Repeat("`", longestRun(s)+1)
-	if s[0] == '`' || s[len(s)-1] == '`' {
+	if strings.ContainsRune("` ", rune(s[0])) || strings.ContainsRune("` ", rune(s[len(s)-1])) {
 		s = " " + s + " "
 	}
 	return fence + s + fence
@@ -751,7 +811,7 @@ func codeSpan(s string) string {
 
 func codeBlock(s string) string {
 	fence := strings.Repeat("`", max(3, longestRun(s)+1))
-	return fence + "\n" + strings.TrimSuffix(s, "\n") + "\n" + fence
+	return fence + "\n" + strings.TrimRight(s, "\n") + "\n" + fence
 }
 
 var (

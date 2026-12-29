@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"regexp"
 	"slices"
@@ -488,9 +489,21 @@ func withinTolerance(value float64, expected, tolerance any) bool {
 	if !ok {
 		return false
 	}
+	absolute, relative := tolerances(tolerance)
+	return within(value, answer, absolute, relative)
+}
+
+// within applies the tests of MCF 1.2-rc.1 section 32.3, exactly in decimal. An
+// undefined value is within nothing.
+func within(value, answer, absolute, relative float64) bool {
+	if value == answer {
+		return true
+	}
+	if difference := math.Abs(value - answer); math.IsNaN(difference) || math.IsInf(value, 0) || math.IsInf(answer, 0) {
+		return false
+	}
 	difference := new(big.Rat).Sub(decimal(value), decimal(answer))
 	difference.Abs(difference)
-	absolute, relative := tolerances(tolerance)
 	if difference.Cmp(decimal(absolute)) <= 0 {
 		return true
 	}

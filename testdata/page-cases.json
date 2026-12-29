@@ -5929,6 +5929,221 @@
   "earned": 0
  },
  {
+  "name": "tolerance-is-exact-in-decimal 1",
+  "question": {
+   "type": "numeric",
+   "answer": 1,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "points": 1,
+   "evaluation": "automatic"
+  },
+  "response": 1.01,
+  "complete": true,
+  "correct": true,
+  "earned": 1
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal 2",
+  "question": {
+   "type": "numeric",
+   "answer": 1,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "points": 1,
+   "evaluation": "automatic"
+  },
+  "response": 0.99,
+  "complete": true,
+  "correct": true,
+  "earned": 1
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal 3",
+  "question": {
+   "type": "numeric",
+   "answer": 1,
+   "tolerance": {
+    "relative": 0.01
+   },
+   "points": 1,
+   "evaluation": "automatic"
+  },
+  "response": 1.0100000001,
+  "complete": true,
+  "correct": false,
+  "earned": 0
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal-absolute 1",
+  "question": {
+   "type": "numeric",
+   "answer": 16,
+   "tolerance": 0.001,
+   "points": 1,
+   "evaluation": "automatic",
+   "cases": [
+    {
+     "answer": 32
+    }
+   ]
+  },
+  "response": 16.001,
+  "complete": true,
+  "correct": true,
+  "earned": 1
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal-absolute 2",
+  "question": {
+   "type": "numeric",
+   "answer": 16,
+   "tolerance": 0.001,
+   "points": 1,
+   "evaluation": "automatic",
+   "cases": [
+    {
+     "answer": 32
+    }
+   ]
+  },
+  "response": 32.001,
+  "complete": true,
+  "correct": false,
+  "earned": 0,
+  "selected": [
+   "case/0"
+  ]
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal-absolute 3",
+  "question": {
+   "type": "numeric",
+   "answer": 16,
+   "tolerance": 0.001,
+   "points": 1,
+   "evaluation": "automatic",
+   "cases": [
+    {
+     "answer": 32
+    }
+   ]
+  },
+  "response": 32.0011,
+  "complete": true,
+  "correct": false,
+  "earned": 0
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal-matrix 1",
+  "question": {
+   "type": "matrix",
+   "answer": [
+    [
+     1,
+     0.5
+    ]
+   ],
+   "tolerance": {
+    "absolute": 0.01
+   },
+   "points": 1,
+   "evaluation": "automatic"
+  },
+  "response": [
+   [
+    1.01,
+    "0.51"
+   ]
+  ],
+  "complete": true,
+  "correct": true,
+  "earned": 1
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal-matrix 2",
+  "question": {
+   "type": "matrix",
+   "answer": [
+    [
+     1,
+     0.5
+    ]
+   ],
+   "tolerance": {
+    "absolute": 0.01
+   },
+   "points": 1,
+   "evaluation": "automatic"
+  },
+  "response": [
+   [
+    1.0100001,
+    0.5
+   ]
+  ],
+  "complete": true,
+  "correct": false,
+  "earned": 0
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal-expression 1",
+  "question": {
+   "type": "expression",
+   "answer": [
+    1
+   ],
+   "tolerance": {
+    "relative": 0.01
+   },
+   "points": 1,
+   "evaluation": "automatic",
+   "points_at": [
+    []
+   ]
+  },
+  "response": "1.01",
+  "complete": true,
+  "correct": true,
+  "earned": 1
+ },
+ {
+  "name": "tolerance-is-exact-in-decimal-expression 2",
+  "question": {
+   "type": "expression",
+   "answer": [
+    1
+   ],
+   "tolerance": {
+    "relative": 0.01
+   },
+   "points": 1,
+   "evaluation": "automatic",
+   "points_at": [
+    []
+   ]
+  },
+  "response": "1.0100001",
+  "complete": true,
+  "correct": false,
+  "earned": 0
+ },
+ {
+  "name": "numbers-beyond-binary64-integers 1",
+  "question": {
+   "type": "numeric",
+   "answer": 1.2345678901234568e+29,
+   "points": 1,
+   "evaluation": "automatic"
+  },
+  "response": 1.2345678901234568e+29,
+  "complete": true,
+  "correct": true,
+  "earned": 1
+ },
+ {
   "name": "learner number-name",
   "question": {
    "type": "",

@@ -102,6 +102,7 @@ func (p *parser) questionLimits(n *node, kind, file, id string) {
 			p.report(limitExceeded, file, list, id, "%d %s are more than the limit of %d", len(list.items), what, most)
 		}
 	}
+	limit(n.get("feedback_cases"), maxFeedbackCases, "feedback cases")
 	switch kind {
 	case "expression":
 		variables := n.get("variables")
@@ -145,16 +146,6 @@ func (p *parser) questionLimits(n *node, kind, file, id string) {
 				p.report(invalid, file, list, id, "%s has %d entries for %d", labels.name, len(list.items), labels.want)
 			}
 		}
-		if tolerance := n.get("tolerance"); tolerance.has("relative") && !tolerance.has("absolute") {
-			for _, row := range rows {
-				for _, entry := range row.list() {
-					if entry.kind == kindNumber && entry.num == 0 {
-						p.report(invalid, file, tolerance, id, "an entry of zero cannot use relative tolerance alone")
-						return
-					}
-				}
-			}
-		}
 	case "manipulative":
 		limit(n.get("checks"), maxChecks, "checks")
 	case "observation":
@@ -178,13 +169,19 @@ func (p *parser) questionMeaning(n *node, q *Question, file string, scope *lesso
 		}
 	}
 	if q.Type == "manipulative" && f != nil {
-		answer := n.get("answer")
+		answer, unknown := n.get("answer"), false
+		for _, k := range answer.keys {
+			if f.parameter(k.name) == nil {
+				p.reportAt(figureUnresolved, file, k.line, k.column, q.ID, "the figure %s has no parameter %q", f.id, clip(k.name))
+				faulty, unknown = true, true
+			}
+		}
 		for i, k := range answer.keys {
 			parameter := f.parameter(k.name)
-			if parameter == nil {
-				p.reportAt(figureUnresolved, file, k.line, k.column, q.ID, "the figure %s has no parameter %q", f.id, clip(k.name))
-				faulty = true
-			} else if v, ok := parameter.parameterValue(answer.items[i].value()); !ok || !parameter.settable(v) {
+			if unknown || parameter == nil {
+				break // a value is tested once every name is known
+			}
+			if v, ok := parameter.parameterValue(answer.items[i].value()); !ok || !parameter.settable(v) {
 				p.report(invalid, file, answer.items[i], q.ID, "%s cannot be set to this value", k.name)
 				faulty = true
 			}
@@ -192,6 +189,9 @@ func (p *parser) questionMeaning(n *node, q *Question, file string, scope *lesso
 	}
 	if faulty {
 		return
+	}
+	if f != nil && !f.sound {
+		f = nil // expressions about a faulty figure are not tested
 	}
 	compiled, faults := compileQuestion(n, q, f)
 	for _, problem := range faults {

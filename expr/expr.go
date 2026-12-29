@@ -444,8 +444,8 @@ func (e *Evaluator) loop(n *node, base int) float64 {
 		e.LimitReached = true
 		return math.NaN()
 	}
-	for i := from; i <= to; i++ {
-		e.stack[base+n.slot] = i
+	for i := range int(to-from) + 1 { // at 2^53 a number plus 1 may be itself
+		e.stack[base+n.slot] = from + float64(i)
 		term := e.eval(n.c, base)
 		if n.op == opSum {
 			total += term

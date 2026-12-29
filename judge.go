@@ -575,12 +575,11 @@ func (c *computed) sameExpression(response, answer []float64, tolerance any) boo
 
 // closeTo applies section 32.3 with the default for computed answers.
 func closeTo(r, a float64, tolerance any) bool {
-	absolute, relative := 1e-9, 1e-6
-	if tolerance != nil {
-		absolute, relative = tolerances(tolerance)
+	if tolerance == nil {
+		return within(r, a, 1e-9, 1e-6)
 	}
-	difference := math.Abs(r - a)
-	return difference <= absolute || relative > 0 && difference <= relative*math.Abs(a)
+	absolute, relative := tolerances(tolerance)
+	return within(r, a, absolute, relative)
 }
 
 func tolerances(tolerance any) (absolute, relative float64) {
@@ -674,31 +673,52 @@ func (c *computed) validate() []fault {
 			fail(n.get("answer"), "the answer is defined at too few of the points where it is tested; choose another range")
 			break
 		}
+		others := make([][]float64, len(c.cases))
 		for i := range c.cases {
-			if c.sameExpression(c.authored(c.cases[i][0][0]), answer, q.Tolerance) {
-				sameAsAnswer(i)
-			}
-		}
-	case "matrix":
-		answer := c.evaluateGrid(c.answer)
-		_, hasTolerance := q.Tolerance.(map[string]any)
-		absolute, relative := tolerances(q.Tolerance)
-		_, hasAbsolute := toleranceField(q.Tolerance, "absolute")
-		for i, row := range answer {
-			for j, v := range row {
-				at := n.get("answer").items[i].items[j]
-				if v != v {
-					fail(at, "this entry has no value")
-				} else if v == 0 && hasTolerance && !hasAbsolute && relative > 0 && absolute == 0 && at.kind == kindString {
-					fail(at, "an entry of zero cannot use relative tolerance alone")
-				}
+			if others[i] = c.authored(c.cases[i][0][0]); !usable(others[i]) {
+				fail(caseNodes[i].get("answer"), "this typical error is defined at too few of the points where it is tested")
 			}
 		}
 		if len(faults) > 0 {
 			break
 		}
+		for i, other := range others {
+			if c.sameExpression(other, answer, q.Tolerance) {
+				sameAsAnswer(i)
+			}
+		}
+	case "matrix":
+		answer := c.evaluateGrid(c.answer)
+		defined := func(values [][]float64, at *node) {
+			for i, row := range values {
+				for j, v := range row {
+					if v != v {
+						fail(at.items[i].items[j], "this entry has no value")
+					}
+				}
+			}
+		}
+		defined(answer, n.get("answer"))
+		others := make([][][]float64, len(c.cases))
 		for i := range c.cases {
-			if sameMatrix(c.evaluateGrid(c.cases[i]), answer, q.Tolerance) {
+			others[i] = c.evaluateGrid(c.cases[i])
+			defined(others[i], caseNodes[i].get("answer"))
+		}
+		if len(faults) > 0 {
+			break
+		}
+		if tolerance := n.get("tolerance"); tolerance.has("relative") && !tolerance.has("absolute") {
+			for i, row := range answer {
+				if j := slices.Index(row, 0); j >= 0 {
+					fail(n.get("answer").items[i].items[j], "an entry of zero cannot use relative tolerance alone")
+				}
+			}
+			if len(faults) > 0 {
+				break
+			}
+		}
+		for i, other := range others {
+			if sameMatrix(other, answer, q.Tolerance) {
 				sameAsAnswer(i)
 			}
 		}
@@ -720,12 +740,6 @@ func (c *computed) validate() []fault {
 		}
 	}
 	return faults
-}
-
-func toleranceField(tolerance any, name string) (any, bool) {
-	fields, _ := tolerance.(map[string]any)
-	value, ok := fields[name]
-	return value, ok
 }
 
 // judgeComputed evaluates the types whose answers are computed.

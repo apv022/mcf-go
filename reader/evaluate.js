@@ -17,15 +17,19 @@ var mcf = (() => {
     return x <= y;
   };
 
-  function withinTolerance(q, value) {
-    const answer = decimal(q.answer);
+  // Section 32.3 for numbers that are defined.
+  function within(value, expected, { absolute = 0, relative = 0 }) {
+    if (value === expected) return true;
+    const answer = decimal(expected);
     const [x, y, power] = align(decimal(value), answer);
     const difference = [magnitude(x - y), power];
-    const tolerance = typeof q.tolerance === "object" ? q.tolerance : { absolute: q.tolerance };
-    if (atMost(difference, decimal(tolerance.absolute ?? 0))) return true;
-    const relative = decimal(tolerance.relative ?? 0);
-    return atMost(difference, [relative[0] * magnitude(answer[0]), relative[1] + answer[1]]);
+    if (atMost(difference, decimal(absolute))) return true;
+    const share = decimal(relative);
+    return atMost(difference, [share[0] * magnitude(answer[0]), share[1] + answer[1]]);
   }
+  const tolerances = (tolerance) =>
+    tolerance === undefined || tolerance === null ? {} : typeof tolerance === "object" ? tolerance : { absolute: tolerance };
+  const withinTolerance = (q, value) => within(value, q.answer, tolerances(q.tolerance));
 
   // "12.5 m/s" to { value: 12.5, unit: "m/s" }, or null. Text after the number
   // is a unit only when the question has one.
@@ -262,8 +266,9 @@ var mcf = (() => {
           if (![first, last].every((v) => Number.isInteger(v) && Math.abs(v) <= 2 ** 53)) return NaN;
           if (last - first >= limits.terms) return NaN;
           let total = name === "sum" ? 0 : 1;
-          for (let i = first; i <= last && !Number.isNaN(total); i++) {
-            entry.value = i;
+          const terms = last - first + 1; // at 2^53 a number plus 1 may be itself
+          for (let i = 0; i < terms && !Number.isNaN(total); i++) {
+            entry.value = first + i;
             total = finite(name === "sum" ? total + body() : total * body());
           }
           return total;
@@ -303,12 +308,9 @@ var mcf = (() => {
   }
 
   // Section 32.3 with the default for computed answers.
-  function close(r, a, tolerance) {
-    const { absolute = 0, relative = 0 } =
-      tolerance === undefined || tolerance === null ? { absolute: 1e-9, relative: 1e-6 } : typeof tolerance === "object" ? tolerance : { absolute: tolerance };
-    const difference = Math.abs(r - a);
-    return difference <= absolute || (relative > 0 && difference <= relative * Math.abs(a));
-  }
+  const close = (r, a, tolerance) =>
+    Number.isFinite(r) && Number.isFinite(a) &&
+    within(r, a, tolerance === undefined || tolerance === null ? { absolute: 1e-9, relative: 1e-6 } : tolerances(tolerance));
 
   // The compiler lists the points at which the answer is defined, and its values.
   function sameExpression(q, response, answer, tolerance) {

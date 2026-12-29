@@ -29,6 +29,7 @@ const (
 	maxCSVBytes        = 4_194_304
 	maxViews           = 8
 	maxMarks           = 100
+	maxTicks           = 100
 	maxRepeatCopies    = 500
 	maxViewCopies      = 2_000
 	maxPoints          = 200
@@ -41,6 +42,7 @@ const (
 	maxTimeSteps       = 20_000
 	maxRunOperations   = 10_000_000
 	maxSteps           = 50
+	maxFeedbackCases   = 20
 	maxVariables       = 8
 	maxMatrixSide      = 20
 	maxChecks          = 20
@@ -551,6 +553,18 @@ func (c *figureChecker) viewShape(v *node) {
 	}
 	c.limit(v.get("marks"), maxMarks, "marks")
 	switch kind {
+	case "plot":
+		for _, name := range []string{"x", "y"} {
+			axis := v.get(name)
+			ticks := axis.get("ticks")
+			c.limit(ticks, maxTicks, "ticks")
+			spacing, ok := ticks.number()
+			low, _ := axis.get("minimum").number()
+			high, _ := axis.get("maximum").number()
+			if ok && spacing > 0 && (high-low)/spacing > maxTicks {
+				c.fail(limitExceeded, ticks, "a tick every %v gives more than %d ticks", spacing, maxTicks)
+			}
+		}
 	case "flow":
 		c.limit(v.get("nodes"), maxFlowNodes, "nodes")
 		c.limit(v.get("edges"), maxFlowEdges, "edges")
