@@ -164,7 +164,7 @@ func TestLimits(t *testing.T) {
 			if result.Valid || !strings.HasPrefix(errorsOf(result)[0], "MCF_SECURITY_POLICY_REJECTED") {
 				t.Error(result.Diagnostics)
 			}
-			if elapsed := time.Since(start); elapsed > 5*time.Second {
+			if elapsed := time.Since(start); elapsed > raceFactor*5*time.Second {
 				t.Errorf("took %v", elapsed)
 			}
 		})
@@ -198,7 +198,7 @@ func TestLargeQuestions(t *testing.T) {
 	if err != nil || !*got.Correct {
 		t.Error(got.Correct, err)
 	}
-	if elapsed := time.Since(start); elapsed > 5*time.Second {
+	if elapsed := time.Since(start); elapsed > raceFactor*5*time.Second {
 		t.Errorf("took %v", elapsed)
 	}
 }

@@ -110,7 +110,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		"validate": {1, (*command).validate}, "inspect": {1, (*command).inspect}, "compile": {1, (*command).compile},
 		"export": {1, (*command).export}, "pack": {1, (*command).pack}, "unpack": {1, (*command).unpack},
 		"downlevel": {1, (*command).downlevel},
-		"evaluate": {3, (*command).evaluate}, "capabilities": {0, (*command).capabilities}, "conformance": {1, (*command).conformance},
+		"evaluate":  {3, (*command).evaluate}, "capabilities": {0, (*command).capabilities}, "conformance": {1, (*command).conformance},
 		"version": {0, (*command).version},
 	}
 	chosen, ok := commands[args[0]]
