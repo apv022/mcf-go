@@ -13,18 +13,27 @@ const { chromium } = createRequire(path.join(process.env.NODE_PATH ?? '.', 'x.js
 const [binary, shots] = process.argv.slice(2);
 const root = fileURLToPath(new URL('..', import.meta.url));
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'mcf-browser-'));
-const course = path.join(work, 'course');
-let file;
-for (const line of fs.readFileSync(path.join(root, 'testdata/export.txt'), 'utf8').split('\n')) {
-  const start = /^-- (.*) --$/.exec(line);
-  if (start) {
-    file = path.join(course, start[1]);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, '');
-  } else if (file) fs.appendFileSync(file, line + '\n');
+function extract(name, directory) {
+  let file;
+  for (const line of fs.readFileSync(path.join(root, 'testdata', name), 'utf8').split('\n')) {
+    const start = /^-- (.*) --$/.exec(line);
+    if (start) {
+      file = path.join(directory, start[1]);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, '');
+    } else if (file) fs.appendFileSync(file, line + '\n');
+  }
 }
+const course = path.join(work, 'course');
+extract('export.txt', course);
 execFileSync(binary, ['export', course, '-o', path.join(work, 'one.html')]);
 execFileSync(binary, ['export', course, '-o', path.join(work, 'site')]);
+
+const candidate = path.join(work, 'candidate');
+extract('export-1.2.txt', candidate);
+execFileSync(binary, ['export', candidate, '-o', path.join(work, 'new.html')], { stdio: 'pipe' });
+execFileSync(binary, ['export', candidate, '-o', path.join(work, 'new')], { stdio: 'pipe' });
+const hasRuntime = fs.existsSync(path.join(work, 'new/reader/figures.js'));
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--no-sandbox', '--headless=new'] });
 let checks = 0;
@@ -101,6 +110,67 @@ async function lessonTwo(page, name) {
 
 const single = pathToFileURL(path.join(work, 'one.html')).href;
 const site = pathToFileURL(path.join(work, 'site')).href;
+
+// Figures, a worked example and the question types of MCF 1.2.
+async function newBlocks(page, name) {
+  const at = (id) => page.locator(`[id="lesson-new.${id}"]`);
+  const result = (id) => at(id).locator('.result').first();
+  check(await page.locator('.mcf-figure').first().getAttribute('data-figure').then((text) => JSON.parse(text).id), 'line', name + ': mount point');
+  check(await at('steps.solve').locator('.step:visible').count(), 0, name + ': steps start closed');
+  await at('steps.solve').locator('.next-step').click();
+  check(await at('steps.solve').locator('.step:visible').count(), 1, name + ': one step at a time');
+  await page.reload();
+  await at('steps.solve').locator('.all-steps').click();
+  check(await at('steps.solve').locator('.step:visible, .conclusion:visible').count(), 3, name + ': all steps');
+  await at('double').locator('.response').fill('x + x');
+  await at('double').locator('.check').click();
+  check((await result('double').textContent()).startsWith('Correct'), true, name + ': a check in a step');
+
+  await at('formula').locator('.response').fill('x\u00b2');
+  await at('formula').locator('.check').click();
+  check((await result('formula').textContent()).startsWith('This cannot be read.'), true, name + ': an invalid expression is not wrong');
+  await at('formula').locator('.response').fill('2');
+  await at('formula').locator('.check').click();
+  check(await at('formula').getByText('That is the derivative.').isVisible(), true, name + ': a feedback case');
+  await at('formula').locator('.response').fill('x(x) + C');
+  await at('formula').locator('.check').click();
+  check((await result('formula').textContent()).startsWith('Correct'), true, name + ': up to a constant');
+
+  const cells = at('grid').locator('input');
+  check(await cells.count(), 4, name + ': a grid of inputs');
+  for (const [i, text] of ['0.5', '0', '1', '1/2'].entries()) await cells.nth(i).fill(text);
+  await at('grid').locator('.check').click();
+  check(await result('grid').textContent(), 'Partly correct, 3 of 4 points.', name + ': partial credit for a matrix');
+
+  await at('measure').locator('input').first().fill('120');
+  await at('measure').locator('.check').click();
+  check(await result('measure').textContent(), 'Complete.', name + ': an observation');
+  await at('program').locator('.check').click();
+  check(await result('program').textContent(), 'Not complete yet.', name + ': the starter is no answer');
+  await at('program').locator('.response').fill('def add(a, b):\n    return a + b');
+  await at('program').locator('.check').click();
+  check((await result('program').textContent()).startsWith('Complete.'), true, name + ': code');
+
+  if (!hasRuntime) {
+    check(await page.locator('.mcf-figure img').first().evaluate((image) => image.naturalWidth > 0), true, name + ': the figure is drawn');
+    for (const id of ['steep', 'record']) {
+      check(await at(id).locator('.needs-figure').isVisible(), true, name + ': a question without its figure says so');
+      check(await at(id).locator('button').count(), 0, name + ': and has no dead buttons');
+    }
+    return;
+  }
+  check(await at('steep').locator('.needs-figure').isVisible(), false, name + ': the figure works');
+  await at('steep').locator('.check').click();
+  check(await at('steep').getByText('Look at the height at 3.').isVisible(), true, name + ': feedback of a check');
+  await at('steps.solve').locator('.show-figure').click();
+  await at('steep').locator('.check').click();
+  check((await result('steep').textContent()).startsWith('Correct'), true, name + ': a step sets the figure, which answers the question');
+  await at('record').locator('.record-row').click();
+  check(await at('record').locator('input').first().inputValue(), '2', name + ': a row recorded from the figure');
+  await page.reload();
+  check((await result('steep').textContent()).startsWith('Correct'), true, name + ': the answer is kept');
+}
+
 try {
   const one = await open(single);
   check(await one.locator('[data-section]:visible').count(), 1, 'one file: one section at a time');
@@ -123,6 +193,19 @@ try {
   check(await first.locator('h1').textContent(), 'Everything', 'site: overview');
   if (shots) await first.screenshot({ path: path.join(shots, 'site-overview.png'), fullPage: true });
   check(first.problems, [], 'site: no errors and no network');
+
+  for (const [name, address] of [['new, one file', 'new.html'], ['new, site', 'new/lesson-new.html']]) {
+    for (const width of [1200, 320]) {
+      const page = await open(pathToFileURL(path.join(work, address)).href + (address === 'new.html' ? '#lesson-new' : ''), { viewport: { width, height: 800 } });
+      await newBlocks(page, name);
+      check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, name + ': no sideways scrolling');
+      if (shots) await page.screenshot({ path: path.join(shots, `${address.split('/')[0]}-${width}.png`), fullPage: true });
+      check(page.problems, [], name + ': no errors and no network');
+    }
+  }
+  const still = await open(pathToFileURL(path.join(work, 'new.html')).href, { javaScriptEnabled: false });
+  check(await still.locator('.step:visible').count(), 2, 'no script: every step is shown');
+  check(await still.locator('.mcf-figure img:visible').count(), 1, 'no script: the figure is drawn');
 
   const plain = await open(single, { javaScriptEnabled: false });
   check(await plain.locator('[data-section]:visible').count(), 3, 'no script: everything is shown');

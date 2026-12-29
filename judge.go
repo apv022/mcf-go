@@ -493,25 +493,37 @@ func declareVariables(names *expr.Names, q *Question) []expr.Variable {
 	return list
 }
 
-// samples evaluates an expression at the candidate points.
-func (c *computed) samples(names *expr.Names, variables []expr.Variable, constant expr.Variable, hasConstant bool, x *expr.Expression) []float64 {
-	e := names.Evaluator()
-	if hasConstant {
-		e.Set(constant, 0)
-	}
-	count := candidatePoints
+// samplePoints lists the candidate points of section 32.4, each with one value
+// per variable.
+func samplePoints(variables []Variable) [][]float64 {
 	if len(variables) == 0 {
-		count = 1
+		return [][]float64{{}}
 	}
-	values := make([]float64, count)
-	for i := range values {
-		for j, v := range c.q.Variables {
+	points := make([][]float64, candidatePoints)
+	for i := range points {
+		for j, v := range variables {
 			m := 0.5 + float64(float64(i+1)*math.Sqrt(pointPrimes[j]))
 			u := m - math.Floor(m)
 			at := v.Minimum + float64((v.Maximum-v.Minimum)*u)
 			if v.Integer {
 				at = v.Minimum + math.Floor((v.Maximum-v.Minimum+1)*u)
 			}
+			points[i] = append(points[i], at)
+		}
+	}
+	return points
+}
+
+// samples evaluates an expression at the candidate points.
+func (c *computed) samples(names *expr.Names, variables []expr.Variable, constant expr.Variable, hasConstant bool, x *expr.Expression) []float64 {
+	e := names.Evaluator()
+	if hasConstant {
+		e.Set(constant, 0)
+	}
+	points := samplePoints(c.q.Variables)
+	values := make([]float64, len(points))
+	for i, point := range points {
+		for j, at := range point {
 			e.Set(variables[j], at)
 		}
 		if values[i] = math.NaN(); e.Operations <= c.work {

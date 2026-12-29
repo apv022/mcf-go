@@ -312,11 +312,7 @@ func (l *Lesson) Fallbacks(questionTypes, features []string) []string {
 	figures := map[string]bool{} // figure ID to whether it works
 	var list []string
 	question := func(q *Question) {
-		needsFigure := q.Type == "manipulative"
-		for _, column := range q.Columns {
-			needsFigure = needsFigure || column.Expression != nil
-		}
-		if works, known := figures[q.Figure]; !types[q.Type] || needsFigure && known && !works {
+		if works, known := figures[q.Figure]; !types[q.Type] || q.needsFigure() && known && !works {
 			list = append(list, q.ID)
 		}
 	}

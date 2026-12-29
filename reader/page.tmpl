@@ -9,9 +9,11 @@
 <title>{{.Title}}</title>
 {{if .Single -}}
 {{if .Math}}<style>{{.KatexCSS}}</style>
+{{end}}{{if .Figures}}<style>{{.FiguresCSS}}</style>
 {{end}}<style>{{.ReaderCSS}}</style>
 {{- else -}}
 {{if .Math}}<link rel="stylesheet" href="reader/katex/katex.min.css">
+{{end}}{{if .Figures}}<link rel="stylesheet" href="reader/figures.css">
 {{end}}<link rel="stylesheet" href="reader/reader.css">
 {{- end}}
 </head>
@@ -36,10 +38,12 @@
 </div>
 {{if .Single -}}
 {{if .Math}}<script>{{.KatexJS}}</script>
+{{end}}{{if .Figures}}<script>{{.FiguresJS}}</script>
 {{end}}<script>{{.EvaluateJS}}</script>
 <script>{{.ReaderJS}}</script>
 {{- else -}}
 {{if .Math}}<script src="reader/katex/katex.min.js"></script>
+{{end}}{{if .Figures}}<script src="reader/figures.js"></script>
 {{end}}<script src="reader/evaluate.js"></script>
 <script src="reader/reader.js"></script>
 {{- end}}
@@ -125,10 +129,14 @@
 {{define "question"}}<section class="question" id="{{.Anchor}}" aria-label="Question">
 <script type="application/json" class="definition">{{.Definition}}</script>
 {{if .Grouped}}<fieldset><legend class="prompt">{{rich .Question.Prompt}}</legend>{{else}}<div class="prompt" id="{{.Anchor}}-prompt">{{rich .Question.Prompt}}</div>{{end}}
+{{with .FigureHref}}<p class="facts"><a href="{{.}}">The figure for this question</a></p>{{end}}
 {{template "controls" .}}
+{{range $i, $c := .Question.FeedbackCases}}<div data-feedback="case/{{$i}}" hidden>{{rich $c.Feedback}}</div>{{end}}
+{{range $i, $c := .Question.Checks}}{{with $c.Feedback}}<div data-feedback="check/{{$i}}" hidden>{{rich .}}</div>{{end}}{{end}}
 {{if .Grouped}}</fieldset>{{end}}
+{{if .NeedsFigure}}<p class="unavailable needs-figure">This question is answered with the interactive figure, which is not available here. Work it out yourself, then compare with the answer.</p>{{end}}
 {{with .Question.Hint}}<details class="hint"><summary>Hint</summary>{{rich .}}</details>{{end}}
-<div class="actions needs-script"><button type="button" class="check"{{if .Scored}} hidden{{end}}>{{if .Checkable}}Check answer{{else}}Save answer{{end}}</button><p class="result" role="status"></p></div>
+{{if or .Interactive (not .NeedsFigure)}}<div class="actions needs-script"><button type="button" class="check"{{if .Scored}} hidden{{end}}>{{if .Checkable}}Check answer{{else}}Save answer{{end}}</button><p class="result" role="status"></p></div>{{end}}
 {{with .Rubric}}{{.}}{{end}}
 {{if or .Answer .Question.Explanation}}<details class="solution"><summary>{{if .Answer}}Answer{{else}}Explanation{{end}}</summary>{{.Answer}}{{with .Question.Explanation}}{{rich .}}{{end}}</details>{{end}}
 </section>{{end}}
@@ -146,8 +154,45 @@
 {{range $q.Premises}}<div class="pair"><div>{{rich .Text}}</div><select data-premise="{{.ID}}" aria-label="Match for {{.Text}}"><option value="">Choose</option>{{range $i, $r := $q.Responses}}<option value="{{$r.ID}}">{{letter $i}}</option>{{end}}</select></div>{{template "feedback" (feedback "premise" .)}}
 {{end}}
 {{- else if eq $q.Type "ordering"}}<ol class="ordering">{{range $q.Items}}<li data-item="{{.ID}}"><div class="row"><div>{{rich .Text}}</div><span class="needs-script"><button type="button" data-move="up" aria-label="Move up: {{.Text}}">Up</button> <button type="button" data-move="down" aria-label="Move down: {{.Text}}">Down</button></span></div>{{template "feedback" (feedback "item" .)}}</li>{{end}}</ol>
+{{- else if eq $q.Type "expression"}}<p><input class="response" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-labelledby="{{$name}}-prompt" aria-describedby="{{$name}}-form"></p>
+<p class="facts" id="{{$name}}-form">Write powers as x^2, products as 2*x, roots as sqrt(x){{with $q.Variables}}; the variables are{{range $i, $v := .}}{{if $i}},{{end}} {{.ID}}{{end}}{{end}}.</p>
+{{- else if eq $q.Type "matrix"}}<div class="scroll"><table class="matrix">
+{{with $q.ColumnLabels}}<thead><tr>{{if $q.RowLabels}}<td></td>{{end}}{{range .}}<th scope="col">{{rich .}}</th>{{end}}</tr></thead>{{end}}
+<tbody>{{range $i, $row := .Definition.Answer}}<tr>{{if $q.RowLabels}}<th scope="row">{{rich (index $q.RowLabels $i)}}</th>{{end}}{{range $j, $entry := $row}}<td><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Row {{number $i}}, column {{number $j}}"></td>{{end}}</tr>{{end}}</tbody></table></div>
+{{- else if eq $q.Type "manipulative"}}
+{{- else if eq $q.Type "observation"}}<div class="scroll"><table class="record" data-rows="{{$q.MinimumRows}}"><thead><tr>{{range $q.Columns}}<th scope="col">{{rich .Label}}{{with .Unit}} ({{.}}){{end}}</th>{{end}}</tr></thead><tbody></tbody></table></div>
+{{if or .Interactive (not .NeedsFigure)}}<p class="needs-script"><button type="button" class="add-row">Add a row</button>{{if .NeedsFigure}} <button type="button" class="record-row">Record the figure as it is</button>{{end}}</p>{{end}}
+{{- else if eq $q.Type "code"}}<p class="facts">Language: {{$q.Language}}. This page does not run code.</p>
+<textarea class="response code" rows="10" autocapitalize="off" spellcheck="false" aria-labelledby="{{$name}}-prompt">
+{{$q.Starter}}</textarea>
+{{with $q.Tests}}<p class="label">Tests</p><ul>{{range .}}<li>{{with .Description}}{{rich .}}{{end}}{{with .Input}}<p class="facts">Input</p><pre>{{.}}</pre>{{end}}<p class="facts">Expected</p><pre>{{.Expected}}</pre></li>{{end}}</ul>{{end}}
 {{- else}}<textarea class="response" rows="7" aria-labelledby="{{$name}}-prompt"></textarea>
 {{with requirements $q}}<p class="facts">{{.}}</p>{{end}}
 {{- end}}{{end}}
 
 {{define "feedback"}}{{with .Text}}<div data-feedback="{{$.Name}}" hidden>{{rich .}}</div>{{end}}{{end}}
+
+{{define "figure"}}<div class="mcf-figure" id="{{.Anchor}}" role="group" aria-describedby="{{.Anchor}}-description" data-figure="{{.Data}}"{{with .Context}} data-context="{{.}}"{{end}}>
+{{with .Title}}<div class="figure-title">{{.}}</div>{{end}}
+{{with .Image}}<img src="{{.}}" alt="{{$.Description}}">{{end}}
+{{if .Columns}}<div class="scroll"><table><thead><tr>{{range .Columns}}<th scope="col">{{.}}</th>{{end}}</tr></thead><tbody>
+{{range .Rows}}<tr>{{range .}}<td>{{.}}</td>{{end}}</tr>
+{{end}}</tbody></table></div>{{end}}
+{{.Text}}
+<p class="caption" id="{{.Anchor}}-description">{{.Description}}</p>
+{{with .Caption}}<div class="caption">{{.}}</div>{{end}}
+</div>{{end}}
+
+{{define "steps"}}<section class="steps" id="{{.Anchor}}">
+<div class="figure-title">{{rich .Example.Title}}</div>
+{{with .Example.Introduction}}{{rich .}}{{end}}
+<ol>{{range .Steps}}<li class="step" id="{{$.Anchor}}.{{.Step.ID}}" tabindex="-1"><p class="label">Step {{.Number}}</p>
+{{with .Step.Title}}<div class="figure-title">{{rich .}}</div>{{end}}
+{{rich .Step.Content}}
+{{with .Step.Hint}}<details class="hint"><summary>Hint</summary>{{rich .}}</details>{{end}}
+{{if .FigureHref}}<p class="facts"><a class="show-figure" href="{{.FigureHref}}" data-set="{{.FigureSet}}">Show this in the figure</a></p>{{end}}
+{{.Check}}</li>
+{{end}}</ol>
+{{with .Example.Conclusion}}<div class="conclusion">{{rich .}}</div>{{end}}
+<p class="actions needs-script"><button type="button" class="next-step">Next step</button><button type="button" class="all-steps">Show all steps</button></p>
+</section>{{end}}

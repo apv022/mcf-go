@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html/template"
@@ -16,9 +17,12 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/apv022/mcf-go/expr"
 )
 
 //go:embed reader
@@ -91,6 +95,9 @@ func ExportSite(ctx context.Context, p *Package, files fs.FS, dir string) ([]Dia
 		if err != nil || entry.IsDir() || strings.HasSuffix(name, ".tmpl") || strings.Contains(name, "/katex/") && !e.math {
 			return err
 		}
+		if strings.HasPrefix(path.Base(name), "figures.") && !e.mounts {
+			return nil
+		}
 		data, err := readerFiles.ReadFile(name)
 		if err != nil {
 			return err
@@ -115,6 +122,7 @@ type exporter struct {
 	diags  *collector
 	err    error
 	math   bool
+	mounts bool // there are figures, and the runtime that makes them interactive
 
 	contents []contentsGroup
 	lessons  []*link
@@ -139,6 +147,7 @@ type exportPage struct {
 	Policy     string
 	Single     bool
 	Math       bool
+	Figures    bool
 	Home       string
 	Current    string
 	Contents   []contentsGroup
@@ -151,6 +160,8 @@ type exportPage struct {
 	KatexJS    template.JS
 	EvaluateJS template.JS
 	ReaderJS   template.JS
+	FiguresCSS template.CSS
+	FiguresJS  template.JS
 }
 
 type lessonView struct {
@@ -197,14 +208,41 @@ type activityView struct {
 }
 
 type questionView struct {
-	Question   *Question
-	Anchor     string
-	Definition definition
-	Grouped    bool // several controls share the prompt
-	Checkable  bool
-	Scored     bool
-	Answer     template.HTML
-	Rubric     template.HTML
+	Question    *Question
+	Anchor      string
+	Definition  definition
+	Grouped     bool // several controls share the prompt
+	Checkable   bool
+	Scored      bool
+	Answer      template.HTML
+	Rubric      template.HTML
+	FigureHref  string // of the figure that belongs to the question
+	NeedsFigure bool   // it can be answered only with an interactive figure
+	Interactive bool   // the page contains the runtime that makes figures interactive
+}
+
+type figureView struct {
+	Anchor, ID           string
+	Title, Text, Caption template.HTML
+	Description          string
+	Image                template.URL
+	Columns              []template.HTML
+	Rows                 [][]template.HTML
+	Data, Context        string // JSON; Context only with the runtime
+}
+
+type stepsView struct {
+	Anchor  string
+	Example *WorkedExample
+	Steps   []stepView
+}
+
+type stepView struct {
+	Step       *Step
+	Number     int
+	Check      template.HTML
+	FigureHref string
+	FigureSet  string // JSON
 }
 
 type credit struct {
@@ -302,8 +340,9 @@ func readerFile(name string) string {
 }
 
 // figureScript returns the optional runtime for interactive figures, or "". It
-// is one self-contained file that replaces the content of every element
-// <div class="mcf-figure" data-figure="JSON">.
+// is one self-contained file that defines MCFFigures; reader.js calls it for
+// every element <div class="mcf-figure" data-figure="JSON">, whose content is the
+// static form of the figure. scripts/update-figures.sh copies it.
 var figureScript = sync.OnceValue(func() string {
 	data, _ := readerFiles.ReadFile("reader/figures.js")
 	return string(data)
@@ -327,6 +366,7 @@ func (e *exporter) render(page *exportPage) ([]byte, error) {
 		return nil, e.err
 	}
 	page.Math = e.math
+	page.Figures = e.mounts
 	if e.single {
 		scripts := []string{readerFile("evaluate.js"), readerFile("reader.js")}
 		page.ReaderCSS = template.CSS(readerFile("reader.css"))
@@ -335,6 +375,10 @@ func (e *exporter) render(page *exportPage) ([]byte, error) {
 			page.KatexCSS = template.CSS(inlineKatexCSS())
 			page.KatexJS = template.JS(readerFile("katex/katex.min.js"))
 			scripts = append(scripts, string(page.KatexJS))
+		}
+		if page.Figures {
+			page.FiguresCSS, page.FiguresJS = template.CSS(readerFile("figures.css")), template.JS(figureScript())
+			scripts = append(scripts, figureScript())
 		}
 		var hashes strings.Builder
 		for _, script := range scripts {
@@ -365,6 +409,7 @@ var exportTemplates = sync.OnceValues(func() (*template.Template, error) {
 		"join":         func(list []string) string { return strings.Join(list, ", ") },
 		"remote":       isRemote,
 		"letter":       func(i int) string { return letter(i) },
+		"number":       func(i int) int { return i + 1 },
 		"percent":      func(value *float64) string { return strconv.FormatFloat(*value*100, 'f', -1, 64) + "%" },
 		"level":        levelText,
 		"duration":     durationText,
@@ -700,6 +745,12 @@ func (e *exporter) lesson(i int) *lessonView {
 		e.err = err
 		return view
 	}
+	if e.pkg.MCF == Candidate {
+		here := CandidateCapabilities()
+		for _, id := range lesson.Fallbacks(here.QuestionTypes, here.Features) {
+			e.diags.add(Diagnostic{Code: "MCF_FEATURE_FALLBACK", File: lesson.Source, ObjectID: id, Message: "the page shows the static form"})
+		}
+	}
 	rubric := func(id string) template.HTML {
 		for _, list := range [][]Rubric{lesson.Rubrics, e.pkg.Rubrics} {
 			for i := range list {
@@ -713,17 +764,29 @@ func (e *exporter) lesson(i int) *lessonView {
 	for i := range lesson.Activities {
 		a := &lesson.Activities[i]
 		item := activityView{Activity: a, Anchor: view.Anchor + "." + a.ID, Rubric: rubric(a.Rubric), Scored: a.Type == "assessment" && len(a.Questions) > 0}
-		item.Body = r.activityBody(a, func(q *Question) template.HTML {
-			return r.execute("question", questionView{
-				Question:   q,
-				Anchor:     view.Anchor + "." + strings.ReplaceAll(q.Key(), ":", "."),
-				Definition: define(q),
-				Grouped:    q.Type == "multiple_choice" || q.Type == "multiple_select" || q.Type == "true_false" || q.Type == "matching" || q.Type == "ordering",
-				Checkable:  q.mode() == EvaluationAutomatic || q.mode() == EvaluationCompletion,
-				Scored:     item.Scored,
-				Answer:     r.answer(q),
-				Rubric:     rubric(q.Rubric),
-			})
+		question := func(q *Question, scored bool) template.HTML {
+			data := questionView{
+				Question:    q,
+				Anchor:      view.Anchor + "." + strings.ReplaceAll(q.Key(), ":", "."),
+				Definition:  define(q),
+				Grouped:     slices.Contains([]string{"multiple_choice", "multiple_select", "true_false", "matching", "ordering", "matrix", "observation"}, q.Type),
+				Checkable:   q.mode() == EvaluationAutomatic || q.mode() == EvaluationCompletion,
+				Scored:      scored,
+				Answer:      r.answer(q),
+				Rubric:      rubric(q.Rubric),
+				NeedsFigure: q.needsFigure(),
+				Interactive: figureScript() != "",
+			}
+			if q.Figure != "" {
+				data.FigureHref = "#" + figureAnchor(view.Anchor, q.Figure)
+			}
+			return r.execute("question", data)
+		}
+		item.Body = r.activityBody(a, func(q *Question) template.HTML { return question(q, item.Scored) }, func(b *Block) template.HTML {
+			if b.Kind == BlockFigure {
+				return r.figure(b, view.Anchor)
+			}
+			return r.workedExample(b, view.Anchor, question)
 		})
 		view.Activities = append(view.Activities, item)
 	}
@@ -732,7 +795,7 @@ func (e *exporter) lesson(i int) *lessonView {
 
 // activityBody renders the content as one document, so that link definitions
 // and lists work across questions, and puts the questions in afterwards.
-func (r *richer) activityBody(a *Activity, question func(*Question) template.HTML) template.HTML {
+func (r *richer) activityBody(a *Activity, question func(*Question) template.HTML, block func(*Block) template.HTML) template.HTML {
 	inserts := map[string]template.HTML{} // placeholder line to HTML
 	for i := range a.Questions {
 		inserts[questionPlaceholder(&a.Questions[i])] = question(&a.Questions[i])
@@ -740,6 +803,12 @@ func (r *richer) activityBody(a *Activity, question func(*Question) template.HTM
 	for _, reference := range a.QuestionReferences {
 		if line := referencePlaceholder(reference); inserts[line] == "" {
 			inserts[line] = template.HTML(`<p class="unavailable">Question ` + template.HTMLEscapeString(reference.Question) + ` of the question bank ` + template.HTMLEscapeString(reference.Bank) + ` is not included.</p>`)
+		}
+	}
+	for i := range a.Blocks {
+		if b := &a.Blocks[i]; b.Kind == BlockFigure || b.Kind == BlockSteps {
+			id := blockID(b)
+			inserts[blockPlaceholder(b.Kind, id)] = block(b)
 		}
 	}
 	// The marker has no meaning in Markdown or HTML and is not in the content.
@@ -765,6 +834,154 @@ func (r *richer) activityBody(a *Activity, question func(*Question) template.HTM
 		body = before + string(insert) + after
 	}
 	return template.HTML(body)
+}
+
+// blockID returns the ID in the source of a figure or worked example.
+func blockID(b *Block) string {
+	var block struct {
+		ID string `json:"id"`
+	}
+	source := b.Figure
+	if b.Kind == BlockSteps {
+		source = b.Steps
+	}
+	json.Unmarshal(source, &block) // the model comes from Parse
+	return block.ID
+}
+
+func figureAnchor(lesson, id string) string { return lesson + ".figure." + id }
+
+// figure shows a figure as Section 33.2 of MCF 1.2-rc.1 orders it. An author's
+// image comes first; without one the figure is drawn.
+func (r *richer) figure(b *Block, lesson string) template.HTML {
+	n, err := blockNode(b.Figure)
+	if err != nil {
+		r.e.err = err
+		return ""
+	}
+	id, fallback := n.get("id").text(), n.get("fallback")
+	view := figureView{Anchor: figureAnchor(lesson, id), ID: id, Description: n.get("description").text(), Data: string(b.Figure)}
+	text := func(n *node) template.HTML {
+		if n == nil || n.text() == "" {
+			return ""
+		}
+		return r.rich(n.text())
+	}
+	view.Title, view.Text, view.Caption = text(n.get("title")), text(fallback.get("text")), text(n.get("caption"))
+	cell := func(n *node) template.HTML {
+		if n.kind == kindNumber {
+			return template.HTML(scriptNumber(n.num))
+		}
+		return r.rich(n.text())
+	}
+	for _, column := range fallback.get("table").get("columns").list() {
+		view.Columns = append(view.Columns, cell(column))
+	}
+	for _, row := range fallback.get("table").get("rows").list() {
+		var cells []template.HTML
+		for _, entry := range row.list() {
+			cells = append(cells, cell(entry))
+		}
+		view.Rows = append(view.Rows, cells)
+	}
+	packaged := func(source string) string {
+		if asset := r.e.assets[strings.TrimPrefix(source, "asset:")]; strings.HasPrefix(source, "asset:") && asset != nil {
+			source = asset.Source
+		}
+		return r.e.address(path.Clean(source), "image")
+	}
+	if image := fallback.get("image").text(); image != "" {
+		view.Image = template.URL(packaged(image))
+	}
+	if view.Image == "" {
+		view.Image = template.URL(r.e.drawing(b, view.Anchor))
+	}
+	if figureScript() != "" {
+		r.e.mounts = true
+		context := struct {
+			Rich     map[string]template.HTML `json:"rich"`
+			Assets   map[string]string        `json:"assets"`
+			Datasets map[string][][]*float64  `json:"datasets,omitempty"`
+		}{map[string]template.HTML{}, map[string]string{}, b.Datasets}
+		for _, source := range figureRichText(n) {
+			if source.text() != "" {
+				context.Rich[source.text()] = r.rich(source.text())
+			}
+		}
+		for _, v := range n.get("views").list() {
+			for _, m := range v.get("marks").list() {
+				if source := m.get("source").text(); m.get("type").text() == "image" {
+					context.Assets[source] = packaged(source)
+				}
+			}
+		}
+		data, err := json.Marshal(context)
+		if err != nil {
+			r.e.err = err
+		}
+		view.Context = string(data)
+	}
+	return r.execute("figure", view)
+}
+
+// drawing returns the address of a static drawing of a figure, or "" when it
+// cannot be drawn within bounds.
+func (e *exporter) drawing(b *Block, name string) string {
+	f, err := NewFigure(b)
+	if err != nil {
+		e.err = fmt.Errorf("mcf: %s: %w", name, err)
+		return ""
+	}
+	svg := f.draw(func(source string) string {
+		if asset := e.assets[strings.TrimPrefix(source, "asset:")]; strings.HasPrefix(source, "asset:") && asset != nil {
+			source = asset.Source
+		}
+		mediaType := mediaTypes[strings.ToLower(path.Ext(source))]
+		data, err := e.files.read(path.Clean(source), DefaultLimits().EntryBytes)
+		if err != nil || !strings.HasPrefix(mediaType, "image/") {
+			return ""
+		}
+		return "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(data)
+	})
+	switch {
+	case svg == nil:
+		return ""
+	case e.single:
+		return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(svg)
+	}
+	address := "figures/" + name + ".svg"
+	if err := e.write(address, svg); err != nil {
+		e.err = err
+	}
+	return address
+}
+
+func (r *richer) workedExample(b *Block, lesson string, question func(*Question, bool) template.HTML) template.HTML {
+	example, err := b.WorkedExample()
+	if err != nil {
+		r.e.err = err
+		return ""
+	}
+	view := stepsView{Anchor: lesson + ".steps." + example.ID, Example: example}
+	for i := range example.Steps {
+		step := &example.Steps[i]
+		item := stepView{Step: step, Number: i + 1}
+		if step.Check != nil {
+			item.Check = question(step.Check, false)
+		}
+		if step.Figure != nil {
+			values, _ := json.Marshal(step.Figure.Set)
+			item.FigureHref, item.FigureSet = "#"+figureAnchor(lesson, step.Figure.ID), string(values)
+		}
+		view.Steps = append(view.Steps, item)
+	}
+	return r.execute("steps", view)
+}
+
+// needsFigure reports whether q cannot be answered without its figure (section
+// 33.2, rule 5).
+func (q *Question) needsFigure() bool {
+	return q.Type == "manipulative" || slices.ContainsFunc(q.Columns, func(c ObservationColumn) bool { return c.Expression != nil })
 }
 
 // answer describes the authored answer for the solution box.
@@ -816,6 +1033,17 @@ func (r *richer) answer(q *Question) template.HTML {
 			out += "<li>" + itemText(q.Items, id) + "</li>"
 		}
 		out += "</ol>"
+	case "expression", "matrix", "manipulative":
+		n, err := fieldsOf(q)
+		if err != nil {
+			r.e.err = err
+			return ""
+		}
+		return r.rich(answerText(n, q.figure))
+	case "code":
+		if q.Solution != "" {
+			return template.HTML("<pre><code>" + template.HTMLEscapeString(q.Solution) + "</code></pre>")
+		}
 	}
 	return out
 }
@@ -837,6 +1065,35 @@ type definition struct {
 	MinimumKeywords  int            `json:"minimum_keywords,omitempty"`
 	Points           float64        `json:"points"`
 	Evaluation       string         `json:"evaluation"`
+
+	// MCF 1.2-rc.1. The answers of expression and matrix questions are computed
+	// here, so that the page only has to compute what the learner types: Answer
+	// holds the values at the points PointsAt, or the entries of the matrix.
+	Equivalence string              `json:"equivalence,omitempty"`
+	Variables   []Variable          `json:"variables,omitempty"`
+	PointsAt    [][]float64         `json:"points_at,omitempty"`
+	Cases       []definitionCase    `json:"cases,omitempty"`
+	Figure      string              `json:"figure,omitempty"`
+	Checks      []Check             `json:"checks,omitempty"`
+	Columns     []ObservationColumn `json:"columns,omitempty"`
+	MinimumRows int                 `json:"minimum_rows,omitempty"`
+	Starter     string              `json:"starter,omitempty"`
+}
+
+type definitionCase struct {
+	Answer    any `json:"answer"`
+	Tolerance any `json:"tolerance,omitempty"`
+}
+
+// defined turns values into JSON, with null for one that is undefined.
+func defined(values []float64) []*float64 {
+	list := make([]*float64, len(values))
+	for i, v := range values {
+		if v == v {
+			list[i] = &v
+		}
+	}
+	return list
 }
 
 func define(q *Question) definition {
@@ -847,6 +1104,49 @@ func define(q *Question) definition {
 	}
 	for _, option := range q.Options {
 		d.Options = append(d.Options, Option{ID: option.ID, Weight: option.Weight})
+	}
+	for _, item := range q.FeedbackCases {
+		d.Cases = append(d.Cases, definitionCase{item.Answer, item.Tolerance})
+	}
+	switch q.Type {
+	case "expression", "matrix":
+		source, err := fieldsOf(q)
+		if err != nil {
+			break
+		}
+		c, faults := compileQuestion(source, q, nil)
+		if len(faults) > 0 {
+			break
+		}
+		values := func(grid [][]*expr.Expression) any {
+			if q.Type == "expression" {
+				return defined(c.authored(grid[0][0]))
+			}
+			var rows [][]*float64
+			for _, row := range c.evaluateGrid(grid) {
+				rows = append(rows, defined(row))
+			}
+			return rows
+		}
+		d.Answer = values(c.answer)
+		for i := range d.Cases {
+			d.Cases[i].Answer = values(c.cases[i])
+		}
+		if q.Type == "expression" {
+			d.Equivalence, d.Variables, d.PointsAt = q.Equivalence, q.Variables, samplePoints(q.Variables)
+		}
+	case "manipulative":
+		d.Figure, d.Answer = q.Figure, nil // the page shows the answer in words
+		for _, check := range q.Checks {
+			d.Checks = append(d.Checks, Check{Expression: check.Expression, Weight: check.Weight})
+		}
+	case "observation":
+		d.Figure, d.MinimumRows = q.Figure, q.MinimumRows
+		for _, column := range q.Columns {
+			d.Columns = append(d.Columns, ObservationColumn{ID: column.ID, Type: column.Type, Expression: column.Expression})
+		}
+	case "code":
+		d.Starter = q.Starter
 	}
 	return d
 }

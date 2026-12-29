@@ -133,7 +133,16 @@ func TestFiles(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	for _, name := range []string{"bad.mcf.zip", "evil"} {
+	candidate := "../../testdata/spec-1.2/fixtures/1.2/downlevel/input"
+	for want, args := range map[int][]string{0: {"downlevel", candidate, "-o", at("old"), "--draw"}, 1: {"downlevel", source, "-o", at("never")}} {
+		if status, _, stderr := call(t, args...); status != want {
+			t.Errorf("%v: status %d: %s", args, status, stderr)
+		}
+	}
+	if status, _, stderr := call(t, "validate", at("old"), "--expected-version", "1.1"); status != 0 {
+		t.Errorf("the 1.1 form is refused: %s", stderr)
+	}
+	for _, name := range []string{"bad.mcf.zip", "evil", "never"} {
 		if _, err := os.Stat(at(name)); err == nil {
 			t.Errorf("%s was written for a refused package", name)
 		}

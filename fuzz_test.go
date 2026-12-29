@@ -236,6 +236,55 @@ func FuzzEvaluate(f *testing.F) {
 	})
 }
 
+// FuzzFigure draws and converts whatever figure is accepted.
+func FuzzFigure(f *testing.F) {
+	run := &candidateRun{conformanceRun: conformanceRun{ctx: f.Context(), spec: os.DirFS(candidateCorpus)}}
+	for _, file := range []string{"figure-cases.yaml", "mark-cases.yaml", "model-cases.json"} {
+		cases, err := run.load("conformance/1.2/" + file)
+		if err != nil {
+			f.Fatal(err)
+		}
+		for _, c := range cases.get("cases").list() {
+			if figure := c.get("figure"); figure != nil {
+				f.Add(string(figure.json()))
+			}
+		}
+	}
+	f.Fuzz(func(t *testing.T, figure string) {
+		if strings.Contains(figure, "```") {
+			return
+		}
+		files := fstest.MapFS{
+			"manifest.yaml": {Data: []byte("mcf: 1.2-rc.1\nkind: lesson\nid: a.b.c\ntitle: T\nlanguage: en\nversion: 1.0.0\nentry: l.mcf\n")},
+			"l.mcf":         {Data: []byte("---\nid: l\ntitle: T\n---\n:::mcf-activity\ntype: notes\nid: n\n:::\n````mcf-figure\n" + figure + "\n````\n:::mcf-end\n")},
+		}
+		src := OpenFS(files, "test")
+		defer src.Close()
+		result, err := Parse(t.Context(), src, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !result.Valid {
+			return
+		}
+		for _, lesson := range result.Package.AllLessons() {
+			figures, err := lesson.Figures()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for id, figure := range figures {
+				if svg := figure.SVG(); svg != nil {
+					checkSVG(t, id, svg)
+				}
+			}
+		}
+		if _, err := Downlevel(t.Context(), result.Package, files, DownlevelOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		checkExport(t, result.Package, src)
+	})
+}
+
 // FuzzRender checks the sanitizer with an independent HTML parser, and that
 // mathematics is never changed.
 func FuzzRender(f *testing.F) {

@@ -48,7 +48,7 @@ func CandidateCapabilities() CapabilityDocument {
 	c := Capabilities()
 	c.MCFCapabilities, c.MCFVersions, c.Conformance = Candidate, Versions(), []string{}
 	c.QuestionTypes = editions[Candidate].questionTypes
-	c.Features = append(c.Features, "feedback_cases")
+	c.Features = append(c.Features, "feedback_cases", "steps")
 	if figureScript() != "" {
 		c.Features = append(c.Features, "figure", "figure.plot", "figure.diagram", "figure.space", "figure.flow", "figure.timeline", "figure.circuit", "figure.table", "figure.model", "figure.data")
 	}

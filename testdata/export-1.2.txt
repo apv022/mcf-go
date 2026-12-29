@@ -1,0 +1,125 @@
+One lesson of MCF 1.2-rc.1 for the tests of exported pages.
+-- manifest.yaml --
+mcf: "1.2-rc.1"
+kind: lesson
+id: org.example.new
+title: New blocks
+language: en
+version: "1.0.0"
+entry: lesson.mcf
+-- data/points.csv --
+x,y
+1,2
+2,
+3,6
+-- lesson.mcf --
+---
+id: new
+title: New blocks
+---
+
+:::mcf-activity
+type: notes
+id: notes
+:::
+
+```mcf-figure
+id: line
+title: "A line $y = ax$"
+description: "A straight line through the origin with slope a."
+caption: "Move *a*."
+parameters:
+  - {id: a, label: "Slope $a$", value: 1, minimum: 0, maximum: 4, step: 0.5}
+  - {id: shown, label: Shown, type: boolean, value: true}
+datasets:
+  - {id: points, columns: [x, y], source: data/points.csv}
+views:
+  - type: plot
+    x: {label: x, minimum: 0, maximum: 4}
+    y: {label: y, minimum: 0, maximum: 8}
+    marks:
+      - {type: function, expression: "a*x", when: "shown", label: line}
+      - {type: data, dataset: points, x: x, y: y, label: measured}
+observations:
+  - {expression: "a*3", label: "Height at 3"}
+```
+
+```mcf-steps
+id: solve
+title: "Solve $2x = 4$"
+introduction: "Isolate $x$."
+steps:
+  - {id: divide, title: Divide, content: "Divide by 2.", hint: "Both sides."}
+  - id: check
+    content: "$x = 2$"
+    figure: {id: line, set: {a: 2}}
+    check: {id: double, type: expression, prompt: "What is $x + x$?", answer: "2*x", variables: [{id: x, minimum: 0, maximum: 5}], explanation: "Twice $x$."}
+conclusion: "Done."
+```
+
+:::mcf-end
+
+:::mcf-activity
+type: practice
+id: practice
+:::
+
+```mcf-question
+id: formula
+type: expression
+prompt: "An antiderivative of $2x$"
+answer: "x^2"
+variables: [{id: x, minimum: -3, maximum: 3}]
+equivalence: constant
+feedback_cases:
+  - {answer: "2", feedback: "That is the derivative."}
+```
+
+```mcf-question
+id: grid
+type: matrix
+prompt: "The inverse of $2I$"
+answer: [["1/2", 0], [0, "1/2"]]
+scoring: partial
+points: 4
+```
+
+```mcf-question
+id: steep
+type: manipulative
+figure: line
+prompt: "Make the line pass through $(3, 6)$."
+checks: [{expression: "a*3 == 6", feedback: "Look at the height at 3."}]
+answer: {a: 2}
+```
+
+```mcf-question
+id: record
+type: observation
+figure: line
+prompt: "Record two slopes."
+minimum_rows: 2
+columns:
+  - {id: a, label: Slope, expression: "a"}
+  - {id: note, label: Note, type: text}
+```
+
+```mcf-question
+id: measure
+type: observation
+prompt: "Measure your desk."
+columns: [{id: w, label: Width, unit: cm}]
+```
+
+```mcf-question
+id: program
+type: code
+prompt: "Add two numbers."
+language: python
+evaluation: completion
+starter: "def add(a, b):\n    pass\n"
+solution: "def add(a, b):\n    return a + b\n"
+tests: [{input: "1 2", expected: "3"}]
+```
+
+:::mcf-end

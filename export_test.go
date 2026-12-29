@@ -153,3 +153,31 @@ func TestExportRefusesOverwrite(t *testing.T) {
 		t.Error("an existing directory was replaced")
 	}
 }
+
+// TestExportNewBlocks exports figures, worked examples and the question types of
+// MCF 1.2 without looking at the runtime, which a build may lack.
+func TestExportNewBlocks(t *testing.T) {
+	files, _ := loadCase(t, "testdata/export-1.2.txt")
+	src := OpenFS(files, "test")
+	defer src.Close()
+	page := checkExport(t, mustParse(t, src, Options{}).Package, src)
+	for _, want := range []string{
+		`<div class="mcf-figure" id="lesson-new.figure.line"`, `data-figure="{&#34;id&#34;:&#34;line&#34;`,
+		`<img src="data:image/svg&#43;xml;base64,`, `alt="A straight line through the origin with slope a."`,
+		`id="lesson-new.steps.solve.divide"`, `data-set="{&#34;a&#34;:2}"`, `id="lesson-new.double"`,
+		`data-feedback="case/0"`, `data-feedback="check/0"`, `class="matrix"`, `<p>a = 2</p>`, `return a + b`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	showcase, err := OpenDir(candidateCorpus + "/courses/interactive-showcase")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer showcase.Close()
+	page = checkExport(t, mustParse(t, showcase, Options{}).Package, showcase)
+	if strings.Contains(page, "data-mcf-") {
+		t.Error("a block of the showcase is not shown")
+	}
+}

@@ -30,5 +30,30 @@ for (const { name, question, cases } of JSON.parse(read('testdata/evaluation.jso
     }
   }
 }
+// What the Go library says about the cases of MCF 1.2 (TestPageCases).
+const pageCases = JSON.parse(read('testdata/page-cases.json'));
+const near = (a, b) => (a === null || a === undefined ? b === null || Number.isNaN(b) : Math.abs(a - b) <= 1e-12 + 1e-9 * Math.abs(a));
+for (const { name, question, response, checks, invalid = false, complete, correct, earned, selected = [], expression } of pageCases) {
+  let same, got;
+  if (expression) {
+    try {
+      got = context.mcf.compile(expression.source, expression.names)(expression.values);
+      same = !invalid && near(expression.want, got);
+    } catch (error) {
+      got = error.message;
+      same = invalid && !(error instanceof TypeError);
+    }
+  } else {
+    got = context.mcf.evaluate(question, response, (_, i) => checks[i]);
+    same = invalid ? got.problem !== undefined : got.problem === undefined &&
+      got.complete === complete && got.correct === correct && (earned === null ? got.earned === null : near(earned, got.earned)) &&
+      JSON.stringify(got.selected.filter((id) => /^(case|check)/.test(id))) === JSON.stringify(selected);
+  }
+  if (same) passed++;
+  else {
+    failed++;
+    console.error(`FAIL ${name}: ${JSON.stringify(response ?? expression)} gave ${JSON.stringify(got)}, not ${JSON.stringify({ invalid, complete, correct, earned, selected })}`);
+  }
+}
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

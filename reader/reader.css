@@ -107,3 +107,21 @@ summary { cursor: pointer; font-family: system-ui, sans-serif; font-size: .9375r
   main > section + section { break-before: page; }
   .question, pre, img, tr { break-inside: avoid; }
 }
+
+/* MCF 1.2: figures, worked examples, new question types. */
+.mcf-figure, .steps { margin: 1.5rem 0; }
+.mcf-figure { scroll-margin-top: 1rem; }
+.mcf-figure img { display: block; }
+.figure-title { font-weight: 600; }
+.figure-title p { margin: 0 0 .4rem; }
+.steps ol { list-style: none; margin: 0; padding: 0; }
+.step { border-left: 3px solid var(--line); padding-left: 1rem; margin: 1rem 0; }
+.matrix input { width: 6rem; }
+.matrix td, .matrix th, .record td { padding: .25rem; }
+.record input { width: 8rem; max-width: 40vw; }
+textarea.code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .9rem; }
+.mcf-ui { --mcf-surface: var(--panel); --mcf-ink: var(--ink); }
+@media print {
+  .steps .needs-script { display: none; }
+}
+.scroll th p, .scroll td p { margin: 0; }

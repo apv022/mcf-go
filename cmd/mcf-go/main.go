@@ -32,11 +32,18 @@ Commands:
                                 file when OUTPUT ends in .html
   pack PACKAGE -o FILE.mcf.zip  write a deterministic archive
   unpack ARCHIVE -o DIRECTORY   extract an archive into a new directory
+  downlevel PACKAGE -o DIRECTORY
+                                write a package of MCF 1.2-rc.1 as MCF 1.1 and
+                                list what is lost; with --draw, figures without
+                                an image get a drawing
   evaluate PACKAGE ID JSON      judge one response; ID is LESSON/QUESTION, or
                                 QUESTION for a question bank
   capabilities                  print the capability declaration
   conformance SPEC_DIRECTORY    run the canonical corpus of an mcf-spec checkout
   version                       print the version and the commit it was built from
+
+capabilities and conformance speak of MCF 1.1, or of the release candidate with
+--expected-version 1.2-rc.1.
 
 A PACKAGE is a directory or an .mcf.zip archive.
 
@@ -78,6 +85,7 @@ type command struct {
 	expected       string
 	packages       list
 	extensions     list
+	draw           bool
 	arguments      []string
 }
 
@@ -101,6 +109,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	}{
 		"validate": {1, (*command).validate}, "inspect": {1, (*command).inspect}, "compile": {1, (*command).compile},
 		"export": {1, (*command).export}, "pack": {1, (*command).pack}, "unpack": {1, (*command).unpack},
+		"downlevel": {1, (*command).downlevel},
 		"evaluate": {3, (*command).evaluate}, "capabilities": {0, (*command).capabilities}, "conformance": {1, (*command).conformance},
 		"version": {0, (*command).version},
 	}
@@ -116,6 +125,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags.StringVar(&c.output, "output", "", "")
 	flags.StringVar(&c.output, "o", "", "")
 	flags.StringVar(&c.expected, "expected-version", "", "")
+	flags.BoolVar(&c.draw, "draw", false, "")
 	flags.Var(&c.packages, "package", "")
 	flags.Var(&c.extensions, "supported-extension", "")
 	// Flags may come before, between or after the arguments. "--" ends them.
@@ -496,6 +506,65 @@ func (c *command) pack() error {
 	return writeNew(c.output, func(w io.Writer) error { _, err := w.Write(archive.Bytes()); return err })
 }
 
+func (c *command) downlevel() error {
+	if err := c.needOutput(); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(c.output); err == nil {
+		return fmt.Errorf("%s already exists", c.output)
+	}
+	result, o, err := c.parse()
+	if err != nil {
+		return err
+	}
+	defer o.close()
+	if !result.Valid {
+		c.report(result.Diagnostics)
+		return status(result.Diagnostics)
+	}
+	files, err := o.main.FS(c.ctx, mcf.Limits{})
+	if err != nil {
+		return err
+	}
+	out, err := mcf.Downlevel(c.ctx, result.Package, files, mcf.DownlevelOptions{Draw: c.draw})
+	if err != nil {
+		return err
+	}
+	staging, err := os.MkdirTemp(filepath.Dir(c.output), ".mcf-downlevel-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(staging)
+	if err := os.CopyFS(staging, files); err != nil {
+		return err
+	}
+	for name, data := range out.Files {
+		target := filepath.Join(staging, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(target, data, 0o644); err != nil {
+			return err
+		}
+	}
+	if err := os.Chmod(staging, 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(staging, c.output); err != nil {
+		return err
+	}
+	if c.format == "json" {
+		encoder := json.NewEncoder(c.stdout)
+		encoder.SetIndent("", "  ")
+		return encoder.Encode(map[string]any{"changes": out.Report})
+	}
+	for _, loss := range out.Report {
+		fmt.Fprintf(c.stdout, "%s: %s %s: lost %s\n", loss.File, loss.Type, loss.Object, loss.Lost)
+	}
+	fmt.Fprintf(c.stdout, "%d changes. The content differs, so choose a new package version before publishing.\n", len(out.Report))
+	return nil
+}
+
 func (c *command) unpack() error {
 	if err := c.needOutput(); err != nil {
 		return err
@@ -597,7 +666,12 @@ func (c *command) version() error {
 	return nil
 }
 
-func (c *command) capabilities() error { return c.json(mcf.Capabilities()) }
+func (c *command) capabilities() error {
+	if c.expected == mcf.Candidate {
+		return c.json(mcf.CandidateCapabilities())
+	}
+	return c.json(mcf.Capabilities())
+}
 
 func (c *command) conformance() error {
 	root, err := os.OpenRoot(c.arguments[0])
@@ -606,7 +680,11 @@ func (c *command) conformance() error {
 	}
 	defer root.Close()
 	var spec fs.FS = root.FS()
-	report, err := mcf.Conformance(c.ctx, spec)
+	runner := mcf.Conformance
+	if c.expected == mcf.Candidate {
+		runner = mcf.ConformanceCandidate
+	}
+	report, err := runner(c.ctx, spec)
 	if err != nil {
 		return err
 	}
