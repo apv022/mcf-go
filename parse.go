@@ -43,6 +43,9 @@ type edition struct {
 	// fences (10); and a fault stops the checks that depend on it (37.1).
 	blocks bool
 
+	// bodyFences selects only the rule for fences of blocks.
+	bodyFences bool
+
 	questionSchema func(questionType string) *schema
 }
 
@@ -270,6 +273,14 @@ func (p *parser) manifest(expected string) *Package {
 		if n = p.yaml(string(data), 1, "MCF_YAML_INVALID", manifestFile); n == nil {
 			return nil
 		}
+	}
+
+	if p.files.written != nil {
+		// Downlevel checks its own output, in which text inside an HTML block that looks
+		// like a question fence stays as the author wrote it.
+		strict := *p.edition
+		strict.bodyFences = true
+		p.edition = &strict
 	}
 
 	pkg := &Package{Kind: KindCourse}

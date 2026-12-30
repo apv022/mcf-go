@@ -4,8 +4,9 @@
 
 - Branch `build/compiler`, version 0.3.0; nothing is released or tagged. MCF 1.0 and 1.1 are complete, and so is the release candidate
   1.2-rc.1: validation, evaluation (`Judge`, `Figure`, package `expr`), writer, `Downlevel`, static drawings, exported pages.
-- The corpus of 1.0 and 1.1 at mcf-spec `4941858` passes (186 cases), that of 1.2 at `5ff3dd5` too (729 cases); `CONFORMANCE.md`.
-- Three independent implementations of 1.2 agree on 20,840 packages; the explained differences are in `COMPARISON.md`.
+- The corpus of 1.0 and 1.1 at mcf-spec `e7d70a7` passes (186 cases), that of 1.2 at `ce1e649` too (838 checks); `CONFORMANCE.md`.
+- Three independent implementations of 1.2 agree on every package, code, answer, and 1.1 output of the last comparison (2 x 5,262 packages); only
+  last digits of badly conditioned expressions differ (`COMPARISON.md`).
 - Exported pages of 1.2: a figure is an element `<div class="mcf-figure" data-figure="JSON">` that holds its static form (the author's image or our
   drawing, table, text, description, caption). `reader/figures.js` from mcf-npm (`MCFFigures.mountFigure`) replaces it in the browser. A build
   without that file works, shows the static form, and says which questions need the figure. Worked examples open step by step; the five new
@@ -32,7 +33,8 @@
 
 ## Open
 
-- Questions about the 1.2 text (27) were handed to the specification; answers may change codes in rare cases.
+- The 1.1 reader is line-based: it takes a question fence inside an HTML comment for a question, as mcf-npm 1.1.0 does, while the candidate branches
+  of mcf-npm and mcf-python do not. `Downlevel` keeps such text (section 36.1) and checks its output with the rule of 1.2.
 - When 1.2 is final: change `Candidate`, copy the corpus with `scripts/update-corpus.sh`, and claim the classes in `Capabilities`.
 - `mcf.Evaluate` and the page accept what a person types; `Judge` accepts only the shapes of section 32.1.
 - Two names in a drawing are kept apart, but not a name and a curve.

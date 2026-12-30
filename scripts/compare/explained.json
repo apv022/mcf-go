@@ -55,7 +55,6 @@
     ["^short_answer: ", "Short answers"]
   ],
   "candidate": [
-    ["^codes: python: go \\[\"MCF_FIGURE_REFERENCE_UNRESOLVED\", \"MCF_ID_DUPLICATE\"\\]", "1.2: a repeated name"],
     ["^expressions: (go|npm|python|go\\+npm\\+python): go (-?[0-9.e+-]+|null); npm (-?[0-9.e+-]+|null); python (-?[0-9.e+-]+|null)$", "1.2: last digits"]
   ]
 }

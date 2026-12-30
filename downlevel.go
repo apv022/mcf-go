@@ -349,12 +349,6 @@ func (d *downleveler) body(a *lexedActivity, lines []string, file string, figure
 					edits = append(edits, edit{at, at + 1, []string{line}})
 				}
 			}
-			// It also takes some lines for fences that are part of a comment or a list.
-			for _, inner := range splitBlocks(text, b.line, editions["1.1"]) {
-				if at := inner.line - 2; inner.fence != "" {
-					edits = append(edits, edit{at, at + 1, []string{strings.Replace(lines[at], inner.fence, "text", 1)}})
-				}
-			}
 			continue
 		}
 		n, err := parse(b.text)
@@ -821,7 +815,7 @@ var (
 
 // plainText11 writes plain text as Markdown (section 36.1).
 func plainText11(s string) string {
-	return plainEscapes.ReplaceAllString(whitespaceRun.ReplaceAllString(s, " "), `\$0`)
+	return plainEscapes.ReplaceAllString(strings.Trim(whitespaceRun.ReplaceAllString(s, " "), " "), `\$0`)
 }
 
 // scriptNumber writes a number as ECMAScript's Number.prototype.toString does.

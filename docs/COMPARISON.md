@@ -186,38 +186,32 @@ python3 scripts/compare/compare.py --candidate --npm ../mcf-npm --python ../mcf-
   --python-command ../mcf-python/.venv/bin/python --spec ../mcf-spec --mutations 5000 --expressions 12000 --seed 41
 ```
 
-mcf-go, mcf-python (1.2.0rc1) and mcf-npm (1.2.0-rc.1, `eeb804f`) were written independently from the text and answer the same requests:
+mcf-go, mcf-python (1.2.0rc1) and mcf-npm (1.2.0-rc.1) were written independently from the text and answer the same requests:
 the packages of `conformance/1.2/suite.yaml`, one lesson for each figure, steps and question case, changed copies of these, answers to
-every question, and random expressions. Seeds 41 to 44, run on 2026-12-29 with mcf-spec `5ff3dd5`:
+every question of a 1.2 package, and random expressions. Run on 2026-12-30 with mcf-spec `ce1e649`, `--mutations 5000 --expressions 12000`:
 
-| Compared | Alike in all three |
-|---|---|
-| accepted or refused | 20,840 of 20,840 packages (4 x 210 are the undamaged ones) |
-| question types and features of accepted packages | 2,303 of 2,303 |
-| set of error codes of refused packages | 18,090 of 18,537 |
-| status, fraction and feedback of answers | 20,027 of 20,027 |
-| random expressions: accepted, and the value | 47,986 of 48,000 |
-| downlevel report | 2,303 of 2,303 |
-| downlevel files, YAML by value and Markdown exactly | 4,763 of 4,766 |
+| Compared | Seed 51, alike in all three | Seed 52, alike in all three |
+|---|---|---|
+| accepted or refused (262 packages undamaged) | 5,262 of 5,262 | 5,262 of 5,262 |
+| question types and features of accepted packages | 633 of 633 | 592 of 592 |
+| set of error codes of refused packages | 4,629 of 4,629 | 4,670 of 4,670 |
+| status, fraction and feedback of answers | 5,922 of 5,922 | 5,653 of 5,653 |
+| random expressions: accepted, and the value | 11,998 of 12,000 | 11,998 of 12,000 |
+| downlevel report | 633 of 633 | 592 of 592 |
+| downlevel files, YAML by value and Markdown exactly | 1,308 of 1,308 | 1,226 of 1,226 |
 
-The differences, by the names that `explained.json` uses. Unclear text is in the list of questions to the specification.
+- **1.2: last digits.** Section 27.6 allows different last digits of `sin`, `pow` and others. The four expressions make them large:
+  `csc(csc(pi))`, `mod(csc(pi), e)`, `sec(n/e+csc(pi))`, and a `mod` whose first argument is a quotient by 1e-8.
 
-- **1.2: several faults.** Section 37.1 reports every independent fault of a stage. mcf-npm stops after the schema and misses, for example,
-  a wrong grid of the model beside a missing field of a view, so mcf-go and mcf-python are right. mcf-python misses an unknown field beside
-  an invalid ID; there mcf-go is right.
-- **1.2: identifiers.** A question ID that is no string: mcf-npm says `MCF_ID_INVALID`, the others `MCF_QUESTION_FIELDS_INVALID`. The text is
-  unclear.
-- **1.2: consequences.** mcf-npm also checks the questions of a worked example that is refused, an ordering answer with repeated items, and an
-  expression whose figure does not exist. Section 37.1 leaves out consequences, so the others are right.
-- **1.2: order of stages.** mcf-npm reports a fault of an expression although the answer already has a value that cannot be set, which is an
-  earlier stage.
-- **1.2: a figure with faults.** What is still tested about a question whose figure has a fault is unclear; mcf-go tests most.
-- **1.2: a zero with a relative tolerance.** The stage of this rule is unclear.
-- **1.2: edge of a tolerance.** mcf-python subtracts binary fractions, so 1.01 is not within 1% of 1. The text does not say.
-- **1.2: empty test strings, a blank starter.** Section 36 does not say how to write them.
-- **1.2: last digits.** Section 27.6 allows different last digits of `sin`, `pow` and others; `csc(pi)` or `floor(sin(1e80))` makes them large.
-  An example whose value is a boolean, and a downlevel file with blank text, are printed without an explanation, to be read.
-- **1.2: crashes.** mcf-npm fails on a check without an ID whose `prompt` is a number.
+The three also give the result of the suite in all 704 results that can be compared through these requests. An earlier run (seeds 41 to 44,
+`5ff3dd5`) had 447 packages with other codes; the text, the implementations or both were corrected since, and the last eleven open points
+are settled in `ce1e649`. For those mcf-go changed five things: no value of an `answer` is tested beside a missing file, the steps of a `time` that the
+schema refuses are not counted, an observation of a repeated definition is no second fault, plain text loses the spaces at its ends, and
+text in an HTML comment that looks like a question fence is kept.
 
-What it changed: mcf-go gives an empty `type` the code of an unknown one and an empty `datasets` list `MCF_DATASET_INVALID`, and writes the
-heading of a step whose title is blank. mcf-python had more to change; see its history.
+Not found by the comparison, because no case has it:
+
+- mcf-npm does not report a missing file beside a repeated option ID; mcf-go, mcf-python and the reference checker report both.
+- YAML nested more than 64 levels deep is refused by mcf-go and mcf-npm, more than 100 by mcf-python. Section 4 leaves this to the reader.
+- In a 1.1 package, mcf-go takes a question fence inside an HTML comment for a question, as mcf-npm 1.1.0 does; the candidate branches of
+  mcf-npm and mcf-python do not. A converted lesson with a commented-out question is therefore read differently.

@@ -169,17 +169,17 @@ func (p *parser) questionMeaning(n *node, q *Question, file string, scope *lesso
 		}
 	}
 	if q.Type == "manipulative" && f != nil {
-		answer, unknown := n.get("answer"), false
+		answer := n.get("answer")
 		for _, k := range answer.keys {
 			if f.parameter(k.name) == nil {
 				p.reportAt(figureUnresolved, file, k.line, k.column, q.ID, "the figure %s has no parameter %q", f.id, clip(k.name))
-				faulty, unknown = true, true
+				faulty = true
 			}
 		}
 		for i, k := range answer.keys {
 			parameter := f.parameter(k.name)
-			if unknown || parameter == nil {
-				break // a value is tested once every name is known
+			if faulty || parameter == nil {
+				break // a value is a later stage than names and files
 			}
 			if v, ok := parameter.parameterValue(answer.items[i].value()); !ok || !parameter.settable(v) {
 				p.report(invalid, file, answer.items[i], q.ID, "%s cannot be set to this value", k.name)

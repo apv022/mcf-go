@@ -223,7 +223,7 @@ func splitBlocks(body []string, firstLine int, edition *edition) []block {
 		for end < len(body) && !fence.closes(body[end]) {
 			end++
 		}
-		if edition.fences[fence.info] && end < len(body) && (fence.marker == '`' || !edition.blocks) {
+		if edition.fences[fence.info] && end < len(body) && (fence.marker == '`' || !edition.blocks && !edition.bodyFences) {
 			flush(i)
 			content := make([]string, end-i-1)
 			for j, line := range body[i+1 : end] {
@@ -249,7 +249,7 @@ type fenceFinder func(i int) *fenceOpening
 
 // newFences returns the finder for these lines.
 func (e *edition) newFences(lines []string) fenceFinder {
-	if e.blocks {
+	if e.blocks || e.bodyFences {
 		return (&topFences{lines: lines, start: -1}).open
 	}
 	return func(i int) *fenceOpening { return openFence(lines[i]) }

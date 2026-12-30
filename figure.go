@@ -459,7 +459,10 @@ func (c *figureChecker) shape() {
 		c.fail(limitExceeded, n.get("datasets"), "%d dataset rows are more than the limit of %d", total, maxDatasetRows)
 	}
 	if n.has("model") {
-		c.modelShape(n.get("model"))
+		timeRefused := slices.ContainsFunc(found, func(v violation) bool {
+			return strings.HasPrefix(v.message, "model.time")
+		})
+		c.modelShape(n.get("model"), !timeRefused)
 		for _, list := range []struct{ name, code string }{{"parameters", figureInvalid}, {"definitions", figureInvalid}, {"datasets", datasetInvalid}} {
 			for _, item := range n.get(list.name).list() {
 				if id := item.get("id"); id.text() == "t" {
@@ -519,7 +522,7 @@ func (c *figureChecker) parameterShape(p *node) {
 	}
 }
 
-func (c *figureChecker) modelShape(m *node) {
+func (c *figureChecker) modelShape(m *node, timeSound bool) {
 	c.limit(m.get("state"), maxStates, "states")
 	for _, s := range m.get("state").list() {
 		if id := s.get("id"); id.text() == "t" {
@@ -528,7 +531,7 @@ func (c *figureChecker) modelShape(m *node) {
 	}
 	end, ok := m.get("time").get("end").number()
 	step, also := m.get("time").get("step").number()
-	if !ok || !also || end <= 0 || step <= 0 {
+	if !timeSound || !ok || !also || end <= 0 || step <= 0 {
 		return
 	}
 	if cursor := m.get("time").get("cursor"); cursor != nil && cursor.num > end {
@@ -759,7 +762,15 @@ func (c *figureChecker) unique(what string, lists ...*node) map[string]bool {
 // references is stage 4.
 func (c *figureChecker) references() {
 	n := c.n
+	before := c.faults
 	c.unique("the name", n.get("parameters"), n.get("definitions"), n.get("datasets"), n.get("model").get("state"))
+	// While a name is repeated, no definition is read, so its kind is not known.
+	unread := map[string]bool{}
+	if c.faults > before {
+		for _, d := range n.get("definitions").list() {
+			unread[d.get("id").text()] = !d.has("arguments")
+		}
+	}
 	c.unique("view ID", n.get("views"))
 	if c.rich != nil {
 		for _, text := range figureRichText(n) {
@@ -767,7 +778,7 @@ func (c *figureChecker) references() {
 		}
 	}
 	for _, observation := range n.get("observations").list() {
-		if name := observation.text(); name != "" && !c.numeric[name] && !c.broken[name] {
+		if name := observation.text(); name != "" && !c.numeric[name] && !c.broken[name] && !unread[name] {
 			c.fail(figureUnresolved, observation, "%q is not a numeric parameter, state or definition of the figure", clip(name))
 		}
 	}

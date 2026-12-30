@@ -310,6 +310,8 @@ def compare(args, rng, temporary, Findings):
             record("codes", {tool: sorted(set(item["codes"])) for tool, item in reply.items()}, f"{package}: {shown}")
     asked = []
     for package, model in accepted:
+        if model.get("mcf") != "1.2-rc.1":
+            continue  # compare.py without --candidate compares the answers of 1.1
         for question in model_questions(model):
             for response in given.get(package, []) + list(responses(question, rng)):
                 asked.append({"op": "judge", "package": str(package), "question": question["id"], "response": response})

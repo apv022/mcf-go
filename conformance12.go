@@ -676,6 +676,22 @@ func sameYAML(a, b string) bool {
 	return problem == nil && other == nil && reflect.DeepEqual(x.value(), y.value())
 }
 
+// writtenBlocks splits a body of 1.1 output. Blank lines beside a fence do not count.
+func writtenBlocks(body []string) []block {
+	edition := *editions["1.1"]
+	edition.bodyFences = true
+	var found []block
+	for _, b := range splitBlocks(body, 1, &edition) {
+		if b.fence == "" {
+			b.text = strings.Trim(b.text, "\n")
+		}
+		if b.fence != "" || strings.TrimSpace(b.text) != "" {
+			found = append(found, b)
+		}
+	}
+	return found
+}
+
 func lessonDifference(a, b string) string {
 	x, problems := lexLesson(a, editions["1.1"])
 	y, others := lexLesson(b, editions["1.1"])
@@ -689,7 +705,7 @@ func lessonDifference(a, b string) string {
 		if !sameYAML(x.activities[i].header, y.activities[i].header) {
 			return fmt.Sprintf("activity %d has another header", i+1)
 		}
-		ours, theirs := splitBlocks(x.activities[i].body, 1, editions["1.1"]), splitBlocks(y.activities[i].body, 1, editions["1.1"])
+		ours, theirs := writtenBlocks(x.activities[i].body), writtenBlocks(y.activities[i].body)
 		if len(ours) != len(theirs) {
 			return fmt.Sprintf("activity %d has %d blocks, expected %d", i+1, len(ours), len(theirs))
 		}
