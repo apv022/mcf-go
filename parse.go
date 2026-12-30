@@ -901,13 +901,13 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 		unique()
 	}
 	if n.kind != kindMap || kind.text() == "" {
-		p.validate(p.edition.schema("question"), n, invalid, file, id)
+		p.validateQuestion(p.edition.schema("question"), n, file, id)
 		return nil
 	}
 	if p.edition.legacy {
 		p.validate(p.edition.schema("question"), n, invalid, file, id)
 	}
-	p.validate(p.edition.questionSchema(kind.str), n, invalid, file, id)
+	p.validateQuestion(p.edition.questionSchema(kind.str), n, file, id)
 	if p.extensions(n, file, id) {
 		if scope != nil {
 			scope.stopped = true
@@ -964,6 +964,20 @@ func (p *parser) question(n *node, file string, seen map[string]bool, scope *les
 		}
 	}
 	return q
+}
+
+// validateQuestion applies a schema. From MCF 1.2 on only the ID of the question
+// itself has a code of its own (section 37.1).
+func (p *parser) validateQuestion(s *schema, n *node, file, id string) {
+	const invalid = "MCF_QUESTION_FIELDS_INVALID"
+	var found []violation
+	s.check(n, "", invalid, &found)
+	for _, v := range found {
+		if v.code == "MCF_ID_INVALID" && p.edition.blocks && !strings.HasPrefix(v.message, "id: ") {
+			v.code = invalid
+		}
+		p.reportAt(v.code, file, v.line, v.column, id, "%s", v.message)
+	}
 }
 
 // questionShape checks the relations between the fields of a question that the

@@ -33,7 +33,8 @@ NUMBERS = ["0", "1", "2", "3", "0.5", "1e3", "10", "7.25", "1e-3", "pi", "e", "x
 ONE = "sin cos tan asin acos atan sinh cosh tanh sec csc cot exp ln log10 log2 sqrt cbrt abs sign floor ceil trunc round".split()
 TWO = "atan2 mod hypot min max".split()
 VALUES = [0, 1, -1, 2, 0.5, 1e9, -0.0, "", " ", "x", "a", "a + 1", "1/0", "sqrt(-1)", "t", "x^2", "a <", "true", True, False, None, [], {}, [0], [0, 1], [1, 0],
-          "sum(i, 1, 5, i)", "a == 1", "missing", "Not Valid", "assets/none.svg", "asset:none", "../x", "plot", "table", "point", "x_1", "$x$", "a.b", "pi", "e"]
+          "sum(i, 1, 5, i)", "a == 1", "missing", "Not Valid", "assets/none.svg", "asset:none", "../x", "plot", "table", "point", "x_1", "$x$", "a.b", "pi", "e",
+          1e300, "2^53", "![a](none.png)", "```\nopen", ":::"]
 KEYS = ["when", "repeat", "label", "color", "series", "detail", "unit", "title", "value", "step", "scale", "ticks", "extensions", "emphasis", "tolerance", "scoring",
         "figure", "points", "required", "hint", "minimum", "maximum", "arguments", "stop", "evaluation", "weight", "integer", "type", "id", "expression", "x", "y"]
 
@@ -110,6 +111,13 @@ def damage(value, rng):
         elif isinstance(spot, list) and spot:
             spot.append(copy.deepcopy(rng.choice(spot)))
     return value
+
+
+def losses(reply):
+    """The report without the words for what was lost, which are free (section 36.1)."""
+    if "report" not in reply:
+        return "crash"
+    return [{key: value for key, value in entry.items() if key != "lost"} for entry in reply["report"]]
 
 
 def write_lesson(target, blocks):
@@ -200,13 +208,22 @@ def without_blanks(value):
     return re.sub(r"^([ \t]*-)?[ \t]+$", r"\1", value, flags=re.M) if isinstance(value, str) else value
 
 
+def plain_numbers(value):
+    """1.0 and 1 are one value; json.dumps, which compares results, writes them differently."""
+    if isinstance(value, list):
+        return [plain_numbers(item) for item in value]
+    if isinstance(value, dict):
+        return {key: plain_numbers(item) for key, item in value.items()}
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
 def decoded(root):
     """What a 1.1 reader gets from a package: values of YAML and exact text."""
     found = {}
     for file in sorted(item for item in root.rglob("*") if item.is_file()):
         name, data = file.relative_to(root).as_posix(), file.read_bytes()
         if file.suffix == ".yaml":
-            found[name] = yaml.safe_load(data)
+            found[name] = plain_numbers(yaml.safe_load(data))
         elif file.suffix == ".mcf":
             text = data.decode()
             fence = re.compile(r"^(`{3,})(mcf-question(?:-ref)?)\n(.*?)^\1$", re.M | re.S)
@@ -215,7 +232,7 @@ def decoded(root):
             head = re.compile(r"^(---|:::mcf-activity)\n(.*?)^(?:---|:::)$", re.M | re.S)
             values += [yaml.safe_load(match[2]) for match in head.finditer(text)]
             text = without_blanks(head.sub("HEAD", text))
-            found[name] = [without_blanks(values), re.sub(r"\n{2,}", "\n\n", text).strip()]
+            found[name] = [without_blanks(plain_numbers(values)), re.sub(r"\n{2,}", "\n\n", text).strip()]
         else:
             found[name] = data
     return found
@@ -315,7 +332,7 @@ def compare(args, rng, temporary, Findings):
     converted = [{"op": "downlevel", "package": str(package), "output": str(temporary / f"old{i}")} for i, (package, _) in enumerate(accepted)]
     for request, reply in zip(converted, everyone(converted)):
         example = f"{request['package']} -> {request['output']}-*: { {t: r.get('crash') for t, r in reply.items()} }"
-        if record("downlevel report", {tool: item.get("report", "crash") for tool, item in reply.items()}, example):
+        if record("downlevel report", {tool: losses(item) for tool, item in reply.items()}, example):
             found = {tool: decoded(Path(f"{request['output']}-{tool}")) for tool in reply}
             for name in sorted(set().union(*found.values())):
                 texts = {tool: found[tool].get(name) for tool in found}
