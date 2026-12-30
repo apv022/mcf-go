@@ -187,3 +187,18 @@ func BenchmarkSum(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(e.Operations), "ns/op-node")
 }
+
+func TestRoundedProductIsFinite(t *testing.T) {
+	names := NewNames()
+	a, _ := names.Declare("a", Number, false)
+	product := compile(t, names, "a*a", Options{})
+	e := names.Evaluator()
+	e.Set(a, 0.1)
+	if got, want := e.Number(product), float64(0.1)*float64(0.1); got != want {
+		t.Fatalf("rounded product = %v, want %v", got, want)
+	}
+	e.Set(a, math.MaxFloat64)
+	if !math.IsNaN(e.Number(product)) {
+		t.Fatal("overflow must be undefined")
+	}
+}

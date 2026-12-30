@@ -311,7 +311,9 @@ func truth(b bool) float64 {
 
 // finite maps infinities to NaN, the representation of undefined.
 func finite(v float64) float64 {
-	if v-v == 0 {
+	// A subtraction such as v-v can fuse with the multiplication that
+	// produced v on ARM64 and leave a nonzero rounding residual.
+	if !math.IsInf(v, 0) {
 		return v
 	}
 	return math.NaN()

@@ -3,6 +3,7 @@ package mcf
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -64,6 +65,9 @@ func TestPageCases(t *testing.T) {
 			}
 			entry := pageCase{Name: fmt.Sprintf("%s %d", c.get("id").text(), i+1), Question: define(&q), Response: response,
 				Invalid: err != nil, Complete: got.Complete, Correct: got.Correct, Earned: got.Earned}
+			if c.get("id").text() == "expression-antiderivative" {
+				checkSineSamples(t, entry.Question)
+			}
 			for _, feedback := range got.Feedback {
 				if feedback.Kind == "case" {
 					entry.Selected = append(entry.Selected, feedback.Kind+"/"+feedback.ID)
@@ -143,6 +147,33 @@ func TestPageCases(t *testing.T) {
 		t.Errorf("%s is out of date (%v); run go test -run TestPageCases -update . and node scripts/reader_test.mjs", pageCasesFile, err)
 	}
 	t.Logf("%d cases", len(list))
+}
+
+// The corpus uses sin(2*x)/2 and 2*sin(2*x) for this question.
+// Go's math.Sin can differ by one ulp on ARM64. Check every exported
+// sample exactly against the local math library before serializing
+// 15 significant digits for this shared reader fixture only.
+func checkSineSamples(t *testing.T, q definition) {
+	t.Helper()
+	answers := q.Answer.([]*float64)
+	feedback := q.Cases[0].Answer.([]*float64)
+	for i, point := range q.PointsAt {
+		sine := math.Sin(2 * point[0])
+		if answers[i] == nil || feedback[i] == nil || *answers[i] != sine/2 || *feedback[i] != 2*sine {
+			t.Fatalf("antiderivative sample %d at x=%g disagrees with math.Sin", i, point[0])
+		}
+		for _, value := range []*float64{answers[i], feedback[i]} {
+			rounded, err := strconv.ParseFloat(strconv.FormatFloat(*value, 'g', 15, 64), 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// MCF 1.2-rc.1 §27.6 permits last-digit variation for transcendental functions.
+			if math.Abs(rounded-*value) > 1e-12+1e-9*math.Abs(*value) {
+				t.Fatalf("sample %d changed beyond conformance tolerance: %g to %g", i, *value, rounded)
+			}
+			*value = rounded
+		}
+	}
 }
 
 // pageCanGive reports whether the controls of a page give responses like this
