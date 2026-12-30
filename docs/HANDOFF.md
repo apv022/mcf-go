@@ -2,7 +2,7 @@
 
 ## State
 
-- Compiler integration, version 0.3.1; nothing is released or tagged. MCF 1.0 and 1.1 are complete, and so is the release candidate
+- Branch `build/compiler`, version 0.3.2, which contains `master` (0.3.1); nothing is released or tagged. MCF 1.0 and 1.1 are complete, and so is the release candidate
   1.2-rc.1: validation, evaluation (`Judge`, `Figure`, package `expr`), writer, `Downlevel`, static drawings, exported pages.
 - The corpus of 1.0 and 1.1 at mcf-spec `e7d70a7` passes (186 cases), that of 1.2 at `ce1e649` too (838 checks); `CONFORMANCE.md`.
 - Three independent implementations of 1.2 agree on every package, code, answer, and 1.1 output of the last comparison (2 x 5,262 packages); only
@@ -11,7 +11,7 @@
   drawing, table, text, description, caption). `reader/figures.js` from mcf-npm (`MCFFigures.mountFigure`) replaces it in the browser. A build
   without that file works, shows the static form, and says which questions need the figure. Worked examples open step by step; the five new
   question types have inputs, and `reader/evaluate.js` judges them.
-- The macOS check on 6cc9d49 exposed ARM64 fused arithmetic in the finite-value test. Version 0.3.1 uses math.IsInf and tests both rounding and overflow. The reader fixture checks
+- Versions before 0.3.1 must not be used on ARM64: fused arithmetic made defined values undefined. Version 0.3.1 uses math.IsInf and tests both rounding and overflow. The reader fixture checks
   all antiderivative samples exactly against the native sine function, then records 15 significant digits for that question
   within the tolerance of section 27.6. Production exports retain full precision.
 

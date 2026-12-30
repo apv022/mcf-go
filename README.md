@@ -13,7 +13,8 @@ corpus that the tests run, and [docs/COMPARISON.md](docs/COMPARISON.md) how it d
 go install github.com/apv022/mcf-go/cmd/mcf-go@latest
 ```
 
-or build a checkout with `go build ./cmd/mcf-go`. Go 1.27 or later is needed.
+or build a checkout with `go build ./cmd/mcf-go`. Go 1.27 or later is needed. While there is no tag, `@latest` is the newest commit of
+`master`; for another branch give a commit (`@27dcaf6`), because Go does not accept a branch name with a slash.
 
 ## Use
 

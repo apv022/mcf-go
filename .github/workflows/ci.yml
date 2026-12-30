@@ -44,8 +44,11 @@ jobs:
           repository: apv022/mcf-spec
           ref: ${{ steps.corpus.outputs.commit }}
           path: mcf-spec
-      - name: The copied corpus is unchanged
-        run: scripts/update-corpus.sh --check mcf-spec
+          fetch-depth: 0
+      - name: The copied corpora are unchanged
+        run: |
+          scripts/update-corpus.sh --check mcf-spec
+          scripts/update-corpus.sh --candidate --check mcf-spec
 
   other-systems:
     strategy:
