@@ -10,7 +10,9 @@
   drawing, table, text, description, caption). `reader/figures.js` from mcf-npm (`MCFFigures.mountFigure`) replaces it in the browser. A build
   without that file works, shows the static form, and says which questions need the figure. Worked examples open step by step; the five new
   question types have inputs, and `reader/evaluate.js` judges them.
-- The macOS check on 6cc9d49 exposed ARM64 fused arithmetic in the finite-value test. Version 0.3.1 uses math.IsInf and tests both rounding and overflow. Check the integration CI before merging.
+- The macOS check on 6cc9d49 exposed ARM64 fused arithmetic in the finite-value test. Version 0.3.1 uses math.IsInf and tests both rounding and overflow. The reader fixture checks
+  all antiderivative samples exactly against the native sine function, then records 15 significant digits for that question
+  within the tolerance of section 27.6. Production exports retain full precision.
 
 ## Decisions
 
